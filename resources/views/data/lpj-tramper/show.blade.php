@@ -187,16 +187,10 @@
                                             @endif
                                         </div>
                                     </div>
-                                    <div class="d-flex gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                            onclick="showKasbonDetail()">
-                                            <i class="fas fa-list me-1"></i> View Items
-                                        </button>
-                                        <a href="{{ route('jo-tramper.show', $lpj->joTramper->id_jo_tram) }}"
-                                           target="_blank" class="btn btn-sm btn-outline-success">
-                                            <i class="fas fa-external-link-alt me-1"></i> View JO
-                                        </a>
-                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                        onclick="showKasbonDetail()">
+                                        <i class="fas fa-list me-1"></i> View Items
+                                    </button>
                                 </div>
                             </div>
                             @else
