@@ -62,6 +62,7 @@ class InvoicePembayaranContractController extends Controller
                 'id'           => $inv->id_invoice_contract,
                 'no_invoice'   => $inv->no_invoice,
                 'no_jo'        => $inv->joContract?->no_jo_cont ?? $inv->no_jo,
+                'jo_title'     => $inv->joContract?->title ?? '-',
                 'id_jo_cont'   => $inv->id_jo_cont,
                 'customer'     => $inv->joContract?->contract?->customer?->customer ?? $inv->to_customer ?? '-',
                 'tgl_invoice'  => $inv->tgl_invoice,

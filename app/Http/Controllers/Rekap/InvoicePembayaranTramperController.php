@@ -50,6 +50,7 @@ class InvoicePembayaranTramperController extends Controller
                 'id'           => $inv->id_invoice_tramper,
                 'no_invoice'   => $inv->no_invoice,
                 'no_jo'        => $inv->joTramper?->no_jo_tram ?? $inv->no_jo,
+                'jo_title'     => $inv->joTramper?->title ?? '-',
                 'id_jo_tram'   => $inv->id_jo_tram,
                 'customer'     => $inv->joTramper?->customer?->customer ?? $inv->to_customer ?? '-',
                 'tgl_invoice'  => $inv->tgl_invoice,

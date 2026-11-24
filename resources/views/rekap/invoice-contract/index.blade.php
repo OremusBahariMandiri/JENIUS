@@ -1,6 +1,32 @@
 @extends('layouts.app')
 @section('title', 'Invoice List – Contract')
 
+
+@push('styles')
+<style>
+/* Responsive table: sembunyikan kolom tidak penting di layar kecil, sticky action */
+.invoice-index-table th, .invoice-index-table td { white-space: nowrap; }
+.invoice-index-table td.col-jo    { white-space: normal; min-width: 160px; }
+.invoice-index-table td.col-note  { white-space: normal; min-width: 100px; max-width: 140px; }
+.invoice-index-table th.col-sticky,
+.invoice-index-table td.col-sticky {
+    position: sticky;
+    right: 0;
+    background: #fff;
+    z-index: 2;
+    box-shadow: -3px 0 6px rgba(0,0,0,.08);
+}
+.invoice-index-table thead th.col-sticky { background: #f8f9fa; z-index: 3; }
+/* Di layar kecil sembunyikan kolom sekunder */
+@media (max-width: 991px) {
+    .invoice-index-table .col-hide-md { display: none; }
+}
+@media (max-width: 767px) {
+    .invoice-index-table .col-hide-sm { display: none; }
+}
+</style>
+@endpush
+
 @section('content')
 <div class="container-fluid invoiceContractPage">
     <div class="card shadow">
@@ -35,24 +61,24 @@
                 </div>
             @endif
 
-            <div class="table-responsive">
-                <table id="invoiceContractTable" class="table table-bordered table-striped table-hover align-middle small">
+            <div class="table-responsive" style="overflow-x:auto;">
+                <table id="invoiceContractTable" class="table table-bordered table-striped table-hover align-middle small invoice-index-table">
                     <thead class="table-light">
                         <tr>
                             <th class="text-center" width="3%">No.</th>
                             <th>Invoice No.</th>
-                            <th>JO No.</th>
+                            <th>JO No. / Title</th>
                             <th>Customer</th>
-                            <th class="text-center">Invoice Date</th>
-                            <th class="text-center">Due Date</th>
-                            <th class="text-end">Base Amount</th>
-                            <th class="text-end">VAT</th>
-                            <th class="text-end">Reimbursement</th>
+                            <th class="text-center col-hide-sm">Invoice Date</th>
+                            <th class="text-center col-hide-sm">Due Date</th>
+                            <th class="text-end col-hide-sm">Base Amount</th>
+                            <th class="text-end col-hide-md">VAT</th>
+                            <th class="text-end col-hide-md">Reimbursement</th>
                             <th class="text-end">Total Invoice</th>
                             <th class="text-end">Amount Received</th>
-                            <th>Close Note</th>
-                            <th>Reopen Note</th>
-                            <th class="text-center" width="8%">Actions</th>
+                            <th class="col-hide-md">Close Note</th>
+                            <th class="col-hide-md">Reopen Note</th>
+                            <th class="text-center col-sticky" style="width:110px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -67,12 +93,12 @@
                                     <br><span class="badge bg-warning text-dark mt-1" style="font-size:.68rem">Draft</span>
                                 @endif
                             </td>
-                            <td>{{ $row['no_jo'] ?? '-' }}</td>
+                            <td class="col-jo"><span class="fw-semibold">{{ $row['no_jo'] ?? '-' }}</span>@if(!empty($row['jo_title']) && $row['jo_title'] !== '-')<br><small class="text-muted">{{ $row['jo_title'] }}</small>@endif</td>
                             <td>{{ $row['customer'] }}</td>
-                            <td class="text-center">
+                            <td class="text-center col-hide-sm">
                                 {{ $row['tgl_invoice'] ? \Carbon\Carbon::parse($row['tgl_invoice'])->format('d/m/Y') : '-' }}
                             </td>
-                            <td class="text-center">
+                            <td class="text-center col-hide-sm">
                                 @if($row['due_date'])
                                     @php $dd = \Carbon\Carbon::parse($row['due_date']); @endphp
                                     <span class="{{ $dd->isPast() && $row['status'] !== 'closed' ? 'text-danger fw-semibold' : '' }}">
@@ -82,21 +108,21 @@
                                     <span class="text-muted">-</span>
                                 @endif
                             </td>
-                            <td class="text-end">
+                            <td class="text-end col-hide-sm">
                                 @if($row['dpp'] > 0)
                                     {{ number_format($row['dpp'], 0, ',', '.') }}
                                 @else
                                     <span class="text-muted">-</span>
                                 @endif
                             </td>
-                            <td class="text-end">
+                            <td class="text-end col-hide-md">
                                 @if($row['ppn'] > 0)
                                     {{ number_format($row['ppn'], 0, ',', '.') }}
                                 @else
                                     <span class="text-muted">-</span>
                                 @endif
                             </td>
-                            <td class="text-end">
+                            <td class="text-end col-hide-md">
                                 @if($row['reimbursement'] > 0)
                                     {{ number_format($row['reimbursement'], 0, ',', '.') }}
                                 @else
@@ -113,9 +139,9 @@
                                     <span class="text-muted">-</span>
                                 @endif
                             </td>
-                            <td class="small text-muted" style="max-width:120px;white-space:normal">{{ $row['close_note'] ?? '-' }}</td>
-                            <td class="small text-muted" style="max-width:120px;white-space:normal">{{ $row['reopen_note'] ?? '-' }}</td>
-                            <td class="text-center">
+                            <td class="small text-muted col-note col-hide-md">{{ $row['close_note'] ?? '-' }}</td>
+                            <td class="small text-muted col-note col-hide-md">{{ $row['reopen_note'] ?? '-' }}</td>
+                            <td class="text-center col-sticky">
                                 <div class="d-flex gap-1 justify-content-center">
                                     <a href="{{ route('invoice-contract.show', $row['id']) }}"
                                        class="btn btn-sm btn-outline-info" title="View">
