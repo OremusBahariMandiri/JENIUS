@@ -69,7 +69,8 @@
                                     <br><span class="badge bg-warning text-dark mt-1" style="font-size:.68rem">Draft</span>
                                 @endif
                             </td>
-                            <td><span class="fw-semibold">{{ $row['no_jo'] ?? '-' }}</span>@if(!empty($row['jo_title']) && $row['jo_title'] !== '-')<br><small class="text-muted">{{ $row['jo_title'] }}</small>@endif</td>
+                            <td><span class="fw-semibold">{{ $row['no_jo'] ?? '-' }}</span></td>
+                            <td>{{ $row['jo_title'] ?? '-' }}</td>
                             <td>{{ $row['customer'] }}</td>
                             <td class="text-center">
                                 {{ $row['tgl_invoice'] ? \Carbon\Carbon::parse($row['tgl_invoice'])->format('d/m/Y') : '-' }}
