@@ -478,7 +478,7 @@
             <div class="modal-header" style="background:#d1fae5; border-bottom:1px solid #bbf7d0;">
                 <h5 class="modal-title fw-bold">
                     <i class="fas fa-info-circle me-2" style="color:#059669;"></i>
-                    Items — JO <span id="modalJoNo">{{ $lpj->id_jo_tram }}</span>
+                    Items — JO <span id="modalJoNo">{{ $lpj->joTramper->no_jo_tram ?? $lpj->id_jo_tram }}</span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -487,13 +487,13 @@
                     <div class="col-md-4">
                         <div style="background:#f8f9fa; border-radius:8px; padding:12px 14px;">
                             <div class="jo-meta-label text-muted small">JO Number</div>
-                            <div class="fw-bold">{{ $lpj->id_jo_tram }}</div>
+                            <div class="fw-bold">{{ $lpj->joTramper->no_jo_tram ?? $lpj->id_jo_tram }}</div>
                         </div>
                     </div>
                     <div class="col-md-4">
                         <div style="background:#f8f9fa; border-radius:8px; padding:12px 14px;">
                             <div class="jo-meta-label text-muted small">Customer</div>
-                            <div class="fw-bold">{{ $lpj->joTramper->customer->nama_customer ?? '-' }}</div>
+                            <div class="fw-bold">{{ $lpj->joTramper->customer->customer ?? '-' }}</div>
                         </div>
                     </div>
                     <div class="col-md-4">
