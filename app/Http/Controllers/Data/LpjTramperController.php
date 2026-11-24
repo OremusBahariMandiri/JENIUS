@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Exports\Data\LpjTramperExport;
 use App\Traits\LogsActivity;
+use App\Models\Master\ChartOfAccount;
 
 class LpjTramperController extends Controller
 {
@@ -78,7 +79,7 @@ class LpjTramperController extends Controller
 
     public function create()
     {
-        $joTrampers   = JoTramper::with(['customer', 'port'])->orderBy('no_jo_tram')->get();
+        $joTrampers   = JoTramper::with(['customer', 'port', 'vessel'])->orderBy('no_jo_tram')->get();
         $previewNoLpj = IdGenerator::generateLpjNo('d04_lpj_tram', 'no_lpj_tram');
 
         return view('data.lpj-tramper.create', compact('joTrampers', 'previewNoLpj'));
@@ -179,7 +180,7 @@ class LpjTramperController extends Controller
                 'items',
             ])->findOrFail($id);
 
-            $joTrampers = JoTramper::with(['customer', 'port'])->orderBy('no_jo_tram')->get();
+            $joTrampers = JoTramper::with(['customer', 'port', 'vessel'])->orderBy('no_jo_tram')->get();
             $invoices   = \App\Models\Master\Invoice::where('jo_ctg', 'tramper')
                 ->orderBy('invoice_ctg')->orderBy('invoice_typ')->get();
 
@@ -191,62 +192,95 @@ class LpjTramperController extends Controller
                 ->select('kurs_usd', 'tgl_kurs_usd')
                 ->first();
 
+            // ── Build mergedItems dari JO (source of truth), bukan dari kasbon items ──
+            // Ini memastikan tidak ada orphaned items dan data selalu sinkron dengan JO & CA
+
+            // 1. Load JO items & pajak sebagai source of truth
+            $joItems      = \App\Models\Data\JoTramperItem::where('id_jo_tram', $lpj->id_jo_tram)
+                                ->with('invoice')
+                                ->get()
+                                ->keyBy('id_jo_tram_item');
+            $joPajakItems = \App\Models\Data\JoTramperPajak::where('id_jo_tram', $lpj->id_jo_tram)
+                                ->get()
+                                ->keyBy('id_jo_tram_pajak');
+
+            // 2. Load semua kasbon items dari kasbons yang terhubung ke LPJ ini
+            $kasbonIds      = $lpj->kasbons->pluck('id_kasbon_tram');
+            $allKasbonItems = \App\Models\Data\KasbonTramperItem::whereIn('id_kasbon_tram', $kasbonIds)->get();
+            $kasbonByJoItem = $allKasbonItems->where('item_type', 'item')->keyBy('id_jo_tram_item');
+            $kasbonByPajak  = $allKasbonItems->where('item_type', 'tax')->keyBy('id_jo_tram_pajak');
+
+            // 3. Map LPJ items by kasbon item id (untuk isi amount_lpj & COA yang sudah tersimpan)
             $lpjItemsMap = $lpj->items->keyBy('id_kasbon_tram_item');
+
             $mergedItems = [];
 
-            foreach ($lpj->kasbons as $lpjKasbon) {
-                $kasbon = $lpjKasbon->kasbonTramper;
-                if (!$kasbon) continue;
+            // 4. Iterate JO items (source of truth) — hanya tampil jika ada kasbon dengan nilai > 0
+            foreach ($joItems as $joItem) {
+                $kasbonItem  = $kasbonByJoItem->get($joItem->id_jo_tram_item);
+                if (!$kasbonItem) continue;
+                $nilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+                if ($nilaiKasbon <= 0) continue;
 
-                foreach ($kasbon->items as $kasbonItem) {
-                    $isTaxRow  = ($kasbonItem->item_type ?? 'item') === 'tax';
-                    $joPajak   = $kasbonItem->joTramperPajak;
-                    $lpjItem   = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $lpjItem       = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $liveHpp       = (float) $joItem->hpp_ops;
+                $liveTotKasbon = $liveHpp - $nilaiKasbon;
 
-                    if ($isTaxRow) {
-                        $mergedItems[] = [
-                            'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
-                            'id_kasbon_tram'         => $kasbonItem->id_kasbon_tram,
-                            'id_jo_tram_item'        => null,
-                            'id_jo_tram_pajak'       => $kasbonItem->id_jo_tram_pajak,
-                            'item_type'              => 'tax',
-                            'id_kasbon_tram_no'      => $kasbon->id_kasbon_tram,
-                            'invoice_typ'            => $joPajak?->nama_pajak ?? $kasbonItem->id_kasbon_tram_item,
-                            'invoice_ctg'            => 'Tax',
-                            'nilai_hpp_tram_item'    => (float) $kasbonItem->nilai_hpp_tram_item,
-                            'nilai_kasbon'           => (float) $kasbonItem->nilai_kasbon,
-                            'total_kasbon'           => (float) $kasbonItem->total_kasbon,
-                            'id_lpj_tram_item'       => $lpjItem?->id ?? null,
-                            'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
-                            'has_lpj'                => $lpjItem !== null,
-                            'id_md_chart_of_account' => $lpjItem?->id_md_chart_of_account ?? null,
-                            'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
-                            'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
-                            'origin_lpj_tram'        => null,
-                        ];
-                    } else {
-                        $mergedItems[] = [
-                            'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
-                            'id_kasbon_tram'         => $kasbonItem->id_kasbon_tram,
-                            'id_jo_tram_item'        => $kasbonItem->id_jo_tram_item,
-                            'id_jo_tram_pajak'       => null,
-                            'item_type'              => 'item',
-                            'id_kasbon_tram_no'      => $kasbon->id_kasbon_tram,
-                            'invoice_typ'            => $kasbonItem->joTramperItem?->invoice?->invoice_typ ?? '-',
-                            'invoice_ctg'            => $kasbonItem->joTramperItem?->invoice?->invoice_ctg ?? '-',
-                            'nilai_hpp_tram_item'    => (float) $kasbonItem->nilai_hpp_tram_item,
-                            'nilai_kasbon'           => (float) $kasbonItem->nilai_kasbon,
-                            'total_kasbon'           => (float) $kasbonItem->total_kasbon,
-                            'id_lpj_tram_item'       => $lpjItem?->id ?? null,
-                            'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0,
-                            'has_lpj'                => $lpjItem !== null,
-                            'id_md_chart_of_account' => $lpjItem?->id_md_chart_of_account ?? null,
-                            'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
-                            'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
-                            'origin_lpj_tram'        => $kasbonItem->joTramperItem?->origin_lpj_tram ?? null,
-                        ];
-                    }
-                }
+                $mergedItems[] = [
+                    'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
+                    'id_kasbon_tram'         => $kasbonItem->id_kasbon_tram,
+                    'id_jo_tram_item'        => $joItem->id_jo_tram_item,
+                    'id_jo_tram_pajak'       => null,
+                    'item_type'              => 'item',
+                    'id_kasbon_tram_no'      => $kasbonItem->id_kasbon_tram,
+                    'invoice_typ'            => $joItem->invoice?->invoice_typ ?? '-',
+                    'invoice_ctg'            => $joItem->invoice?->invoice_ctg ?? '-',
+                    'nilai_hpp_tram_item'    => $liveHpp,
+                    'nilai_kasbon'           => $nilaiKasbon,
+                    'total_kasbon'           => $liveTotKasbon,
+                    'id_lpj_tram_item'       => $lpjItem?->id ?? null,
+                    'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0,
+                    'has_lpj'                => $lpjItem !== null,
+                    'id_md_chart_of_account' => $lpjItem?->id_md_chart_of_account ?? null,
+                    'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
+                    'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
+                    'origin_lpj_tram'        => $joItem->origin_lpj_tram ?? null,
+                    'is_orphaned'            => false,
+                ];
+            }
+
+            // 5. Iterate JO pajak (source of truth) — hanya tampil jika ada kasbon dengan nilai > 0
+            foreach ($joPajakItems as $pajak) {
+                $kasbonItem  = $kasbonByPajak->get($pajak->id_jo_tram_pajak);
+                if (!$kasbonItem) continue;
+                $nilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+                if ($nilaiKasbon <= 0) continue;
+
+                $lpjItem       = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $liveHpp       = $pajak->include_hpp ? (float) $pajak->nominal_pajak_hpp : 0.0;
+                $liveTotKasbon = $liveHpp - $nilaiKasbon;
+
+                $mergedItems[] = [
+                    'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
+                    'id_kasbon_tram'         => $kasbonItem->id_kasbon_tram,
+                    'id_jo_tram_item'        => null,
+                    'id_jo_tram_pajak'       => $pajak->id_jo_tram_pajak,
+                    'item_type'              => 'tax',
+                    'id_kasbon_tram_no'      => $kasbonItem->id_kasbon_tram,
+                    'invoice_typ'            => $pajak->nama_pajak,
+                    'invoice_ctg'            => 'Tax',
+                    'nilai_hpp_tram_item'    => $liveHpp,
+                    'nilai_kasbon'           => $nilaiKasbon,
+                    'total_kasbon'           => $liveTotKasbon,
+                    'id_lpj_tram_item'       => $lpjItem?->id ?? null,
+                    'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
+                    'has_lpj'                => $lpjItem !== null,
+                    'id_md_chart_of_account' => $lpjItem?->id_md_chart_of_account ?? null,
+                    'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
+                    'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
+                    'origin_lpj_tram'        => null,
+                    'is_orphaned'            => false,
+                ];
             }
 
             return view('data.lpj-tramper.edit', compact(
@@ -320,7 +354,8 @@ class LpjTramperController extends Controller
         $validator = Validator::make($request->all(), [
             'items'                          => 'required|array',
             'items.*.id_kasbon_tram_item'    => 'required',
-            'items.*.id_jo_tram_item'        => 'required',
+            'items.*.id_jo_tram_item'        => 'nullable',
+            'items.*.item_type'              => 'nullable|in:item,tax',
             'items.*.amount_lpj'             => 'required|numeric|min:0',
             'items.*.id_md_chart_of_account' => 'nullable|exists:a13_md_chart_of_account,id_md_chart_of_account',
         ]);
@@ -334,16 +369,30 @@ class LpjTramperController extends Controller
             DB::beginTransaction();
 
             foreach ($request->items as $itemData) {
-                $existing  = LpjTramperItem::where('id_lpj_tram', $lpj->id_lpj_tram)
+                $amountLpj   = (float) $itemData['amount_lpj'];
+                $coa         = $itemData['id_md_chart_of_account'] ?? null;
+                $isTaxRow    = ($itemData['item_type'] ?? 'item') === 'tax';
+                $joTramItem  = $isTaxRow ? null : ($itemData['id_jo_tram_item'] ?? null);
+
+                $existing = LpjTramperItem::where('id_lpj_tram', $lpj->id_lpj_tram)
                     ->where('id_kasbon_tram_item', $itemData['id_kasbon_tram_item'])
                     ->first();
-                $amountLpj = (float) $itemData['amount_lpj'];
-                $coa       = $itemData['id_md_chart_of_account'] ?? null;
 
                 if ($existing) {
+                    $oldAmount = (float) $existing->amount_lpj;
+                    $oldCoa    = $existing->id_md_chart_of_account;
                     if ($amountLpj > 0) {
                         $existing->update(['amount_lpj' => $amountLpj, 'id_md_chart_of_account' => $coa]);
+                        if ($oldCoa !== $coa) {
+                            if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
+                            if ($coa && $amountLpj > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
+                        } elseif ($coa) {
+                            $diff = $amountLpj - $oldAmount;
+                            if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $diff);
+                            elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->increment('current_balance', abs($diff));
+                        }
                     } else {
+                        if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
                         $existing->delete();
                     }
                 } elseif ($amountLpj > 0) {
@@ -351,10 +400,12 @@ class LpjTramperController extends Controller
                         'id_lpj_tram_item'       => IdGenerator::generate('D06', 'd06_lpj_tram_item', 'id_lpj_tram_item'),
                         'id_lpj_tram'            => $lpj->id_lpj_tram,
                         'id_kasbon_tram_item'    => $itemData['id_kasbon_tram_item'],
-                        'id_jo_tram_item'        => $itemData['id_jo_tram_item'],
+                        'id_jo_tram_item'        => $joTramItem,
+                        'item_type'              => $isTaxRow ? 'tax' : 'item',
                         'amount_lpj'             => $amountLpj,
                         'id_md_chart_of_account' => $coa,
                     ]);
+                    if ($coa) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
                 }
             }
 
@@ -461,6 +512,11 @@ class LpjTramperController extends Controller
                 'id_md_chart_of_account' => $request->id_md_chart_of_account ?? null,
             ]);
 
+            if ($request->id_md_chart_of_account && (float)$request->amount_lpj > 0) {
+                ChartOfAccount::where('id_md_chart_of_account', $request->id_md_chart_of_account)
+                    ->decrement('current_balance', (float) $request->amount_lpj);
+            }
+
             $kasbonIds = $lpj->kasbons->pluck('id_kasbon_tram');
             $amount    = KasbonTramperItem::whereIn('id_kasbon_tram', $kasbonIds)->sum('nilai_kasbon');
             $lpj->update(['amount' => $amount]);
@@ -543,15 +599,31 @@ class LpjTramperController extends Controller
                 return response()->json(['success' => false, 'message' => 'id_jo_tram is required'], 422);
             }
 
+            // Ambil semua JO items & pajak untuk hitung valid items per kasbon
+            // (sama seperti KasbonTramperController::show - mulai dari JO, bukan dari c04)
+            $joItems   = \App\Models\Data\JoTramperItem::where('id_jo_tram', $idJoTram)->with('invoice')->get()->keyBy('id_jo_tram_item');
+            $joPajakItems = \App\Models\Data\JoTramperPajak::where('id_jo_tram', $idJoTram)->get()->keyBy('id_jo_tram_pajak');
+
             $kasbons = KasbonTramper::where('id_jo_tram', $idJoTram)
-                ->with(['items.joTramperItem.invoice'])
+                ->with(['items'])
                 ->get()
-                ->map(fn($k) => [
-                    'id_kasbon_tram' => $k->id_kasbon_tram,
-                    'tgl_kasbon'     => $k->tgl_kasbon?->format('d/m/Y'),
-                    'total_kasbon'   => (float) $k->items->sum('nilai_kasbon'),
-                    'items_count'    => $k->items->count(),
-                ]);
+                ->map(function ($k) use ($joItems, $joPajakItems) {
+                    // Hitung hanya item yang valid: ada di JO dan nilai_kasbon > 0
+                    $validKasbonItems = $k->items->where('item_type', 'item')
+                        ->filter(fn($i) => $i->id_jo_tram_item && $joItems->has($i->id_jo_tram_item) && (float)$i->nilai_kasbon > 0);
+                    $validKasbonPajak = $k->items->where('item_type', 'tax')
+                        ->filter(fn($i) => $i->id_jo_tram_pajak && $joPajakItems->has($i->id_jo_tram_pajak) && (float)$i->nilai_kasbon > 0);
+
+                    $totalKasbon = $validKasbonItems->sum('nilai_kasbon') + $validKasbonPajak->sum('nilai_kasbon');
+                    $itemsCount  = $validKasbonItems->count() + $validKasbonPajak->count();
+
+                    return [
+                        'id_kasbon_tram' => $k->id_kasbon_tram,
+                        'tgl_kasbon'     => $k->tgl_kasbon?->format('d/m/Y'),
+                        'total_kasbon'   => (float) $totalKasbon,
+                        'items_count'    => $itemsCount,
+                    ];
+                });
 
             $response = [
                 'success'      => true,
@@ -562,36 +634,57 @@ class LpjTramperController extends Controller
             $detailKasbonId = $request->get('detail_kasbon');
             if ($detailKasbonId) {
                 $kasbon = KasbonTramper::where('id_kasbon_tram', $detailKasbonId)
-                    ->with(['items.joTramperItem.invoice', 'items.joTramperPajak'])
+                    ->with(['items'])
                     ->first();
 
                 if ($kasbon) {
+                    // Bangun items dari JO (sama persis dengan KasbonTramperController::show)
+                    // Ini mencegah orphaned items & duplikasi
+                    $kasbonByJoItem = $kasbon->items->where('item_type', 'item')->keyBy('id_jo_tram_item');
+                    $kasbonByPajak  = $kasbon->items->where('item_type', 'tax')->keyBy('id_jo_tram_pajak');
+
+                    $detailItems = collect();
+
+                    // Regular items — iterasi dari JO
+                    foreach ($joItems as $joItem) {
+                        $kasbonItem  = $kasbonByJoItem->get($joItem->id_jo_tram_item);
+                        $nilaiKasbon = $kasbonItem ? (float) $kasbonItem->nilai_kasbon : 0;
+                        if ($nilaiKasbon <= 0) continue;
+
+                        $invoice = $joItem->invoice ?? \App\Models\Master\Invoice::find($joItem->id_md_invoice);
+                        $detailItems->push([
+                            'id_kasbon_tram_item' => $kasbonItem->id_kasbon_tram_item,
+                            'item_type'           => 'item',
+                            'invoice_typ'         => $invoice?->invoice_typ ?? '—',
+                            'invoice_ctg'         => $invoice?->invoice_ctg ?? '—',
+                            'nilai_hpp_tram_item' => (float) $joItem->hpp_ops,
+                            'nilai_kasbon'        => $nilaiKasbon,
+                            'total_kasbon'        => (float) $joItem->hpp_ops - $nilaiKasbon,
+                        ]);
+                    }
+
+                    // Tax items — iterasi dari JO pajak
+                    foreach ($joPajakItems as $pajak) {
+                        $kasbonItem  = $kasbonByPajak->get($pajak->id_jo_tram_pajak);
+                        $nilaiKasbon = $kasbonItem ? (float) $kasbonItem->nilai_kasbon : 0;
+                        if ($nilaiKasbon <= 0) continue;
+
+                        $liveHpp = $pajak->include_hpp ? (float) $pajak->nominal_pajak_hpp : 0.0;
+                        $detailItems->push([
+                            'id_kasbon_tram_item' => $kasbonItem->id_kasbon_tram_item,
+                            'item_type'           => 'tax',
+                            'invoice_typ'         => $pajak->nama_pajak . ($pajak->persentase > 0 ? ' (' . (float)$pajak->persentase . '%)' : ''),
+                            'invoice_ctg'         => 'Tax',
+                            'nilai_hpp_tram_item' => $liveHpp,
+                            'nilai_kasbon'        => $nilaiKasbon,
+                            'total_kasbon'        => $liveHpp - $nilaiKasbon,
+                        ]);
+                    }
+
                     $response['kasbon_detail'] = [
                         'id_kasbon_tram' => $kasbon->id_kasbon_tram,
                         'tgl_kasbon'     => $kasbon->tgl_kasbon?->format('d/m/Y'),
-                        'items'          => $kasbon->items->map(function ($item) {
-                            $isTax = ($item->item_type ?? 'item') === 'tax';
-                            if ($isTax) {
-                                return [
-                                    'id_kasbon_tram_item' => $item->id_kasbon_tram_item,
-                                    'item_type'           => 'tax',
-                                    'invoice_typ'         => $item->joTramperPajak?->nama_pajak ?? $item->id_kasbon_tram_item,
-                                    'invoice_ctg'         => 'Tax',
-                                    'nilai_hpp_tram_item' => (float) $item->nilai_hpp_tram_item,
-                                    'nilai_kasbon'        => (float) $item->nilai_kasbon,
-                                    'total_kasbon'        => (float) $item->total_kasbon,
-                                ];
-                            }
-                            return [
-                                'id_kasbon_tram_item' => $item->id_kasbon_tram_item,
-                                'item_type'           => 'item',
-                                'invoice_typ'         => $item->joTramperItem?->invoice?->invoice_typ ?? '—',
-                                'invoice_ctg'         => $item->joTramperItem?->invoice?->invoice_ctg ?? '—',
-                                'nilai_hpp_tram_item' => (float) $item->nilai_hpp_tram_item,
-                                'nilai_kasbon'        => (float) $item->nilai_kasbon,
-                                'total_kasbon'        => (float) $item->total_kasbon,
-                            ];
-                        })->values(),
+                        'items'          => $detailItems->values(),
                     ];
                 }
             }
@@ -703,51 +796,71 @@ class LpjTramperController extends Controller
                 'items.chartOfAccount',
             ])->findOrFail($id);
 
-            // Build mergedItems the same way as edit()
-            $lpjItemsMap = $lpj->items->keyBy('id_kasbon_tram_item');
+            // ── Build mergedItems dari JO (source of truth) — sinkron dengan JO & CA ──
+            $joItems      = \App\Models\Data\JoTramperItem::where('id_jo_tram', $lpj->id_jo_tram)
+                                ->with('invoice')
+                                ->get()
+                                ->keyBy('id_jo_tram_item');
+            $joPajakItems = \App\Models\Data\JoTramperPajak::where('id_jo_tram', $lpj->id_jo_tram)
+                                ->get()
+                                ->keyBy('id_jo_tram_pajak');
+
+            $kasbonIds      = $lpj->kasbons->pluck('id_kasbon_tram');
+            $allKasbonItems = \App\Models\Data\KasbonTramperItem::whereIn('id_kasbon_tram', $kasbonIds)->get();
+            $kasbonByJoItem = $allKasbonItems->where('item_type', 'item')->keyBy('id_jo_tram_item');
+            $kasbonByPajak  = $allKasbonItems->where('item_type', 'tax')->keyBy('id_jo_tram_pajak');
+            $lpjItemsMap    = $lpj->items->keyBy('id_kasbon_tram_item');
+
             $mergedItems = [];
 
-            foreach ($lpj->kasbons as $lpjKasbon) {
-                $kasbon = $lpjKasbon->kasbonTramper;
-                if (!$kasbon) continue;
+            foreach ($joItems as $joItem) {
+                $kasbonItem  = $kasbonByJoItem->get($joItem->id_jo_tram_item);
+                if (!$kasbonItem) continue;
+                $nilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+                if ($nilaiKasbon <= 0) continue;
 
-                foreach ($kasbon->items as $kasbonItem) {
-                    $isTaxRow  = ($kasbonItem->item_type ?? 'item') === 'tax';
-                    $joPajak   = $kasbonItem->joTramperPajak;
-                    $lpjItem   = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $lpjItem  = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $liveHpp  = (float) $joItem->hpp_ops;
 
-                    if ($isTaxRow) {
-                        $mergedItems[] = [
-                            'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
-                            'id_kasbon_tram_no'      => $kasbon->id_kasbon_tram,
-                            'item_type'              => 'tax',
-                            'invoice_typ'            => $joPajak?->nama_pajak ?? $kasbonItem->id_kasbon_tram_item,
-                            'invoice_ctg'            => 'Tax',
-                            'nilai_hpp_tram_item'    => (float) $kasbonItem->nilai_hpp_tram_item,
-                            'nilai_kasbon'           => (float) $kasbonItem->nilai_kasbon,
-                            'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
-                            'has_lpj'                => $lpjItem !== null,
-                            'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
-                            'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
-                            'origin_lpj_tram'        => null,
-                        ];
-                    } else {
-                        $mergedItems[] = [
-                            'id_kasbon_tram_item'    => $kasbonItem->id_kasbon_tram_item,
-                            'id_kasbon_tram_no'      => $kasbon->id_kasbon_tram,
-                            'item_type'              => 'item',
-                            'invoice_typ'            => $kasbonItem->joTramperItem?->invoice?->invoice_typ ?? '-',
-                            'invoice_ctg'            => $kasbonItem->joTramperItem?->invoice?->invoice_ctg ?? '-',
-                            'nilai_hpp_tram_item'    => (float) $kasbonItem->nilai_hpp_tram_item,
-                            'nilai_kasbon'           => (float) $kasbonItem->nilai_kasbon,
-                            'amount_lpj'             => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
-                            'has_lpj'                => $lpjItem !== null,
-                            'coa_no'                 => $lpjItem?->chartOfAccount?->no_account ?? null,
-                            'coa_name'               => $lpjItem?->chartOfAccount?->account_name ?? null,
-                            'origin_lpj_tram'        => $kasbonItem->joTramperItem?->origin_lpj_tram ?? null,
-                        ];
-                    }
-                }
+                $mergedItems[] = [
+                    'id_kasbon_tram_item' => $kasbonItem->id_kasbon_tram_item,
+                    'id_kasbon_tram_no'   => $kasbonItem->id_kasbon_tram,
+                    'item_type'           => 'item',
+                    'invoice_typ'         => $joItem->invoice?->invoice_typ ?? '-',
+                    'invoice_ctg'         => $joItem->invoice?->invoice_ctg ?? '-',
+                    'nilai_hpp_tram_item' => $liveHpp,
+                    'nilai_kasbon'        => $nilaiKasbon,
+                    'amount_lpj'          => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
+                    'has_lpj'             => $lpjItem !== null,
+                    'coa_no'              => $lpjItem?->chartOfAccount?->no_account ?? null,
+                    'coa_name'            => $lpjItem?->chartOfAccount?->account_name ?? null,
+                    'origin_lpj_tram'     => $joItem->origin_lpj_tram ?? null,
+                ];
+            }
+
+            foreach ($joPajakItems as $pajak) {
+                $kasbonItem  = $kasbonByPajak->get($pajak->id_jo_tram_pajak);
+                if (!$kasbonItem) continue;
+                $nilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+                if ($nilaiKasbon <= 0) continue;
+
+                $lpjItem = $lpjItemsMap->get($kasbonItem->id_kasbon_tram_item);
+                $liveHpp = $pajak->include_hpp ? (float) $pajak->nominal_pajak_hpp : 0.0;
+
+                $mergedItems[] = [
+                    'id_kasbon_tram_item' => $kasbonItem->id_kasbon_tram_item,
+                    'id_kasbon_tram_no'   => $kasbonItem->id_kasbon_tram,
+                    'item_type'           => 'tax',
+                    'invoice_typ'         => $pajak->nama_pajak,
+                    'invoice_ctg'         => 'Tax',
+                    'nilai_hpp_tram_item' => $liveHpp,
+                    'nilai_kasbon'        => $nilaiKasbon,
+                    'amount_lpj'          => $lpjItem ? (float) $lpjItem->amount_lpj : 0.0,
+                    'has_lpj'             => $lpjItem !== null,
+                    'coa_no'              => $lpjItem?->chartOfAccount?->no_account ?? null,
+                    'coa_name'            => $lpjItem?->chartOfAccount?->account_name ?? null,
+                    'origin_lpj_tram'     => null,
+                ];
             }
 
             if ($request->expectsJson()) {
@@ -775,6 +888,10 @@ class LpjTramperController extends Controller
             $lpjItems = LpjTramperItem::where('id_lpj_tram', $lpj->id_lpj_tram)->get();
 
             foreach ($lpjItems as $lpjItem) {
+                if ($lpjItem->id_md_chart_of_account && $lpjItem->amount_lpj > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $lpjItem->id_md_chart_of_account)
+                        ->increment('current_balance', (float) $lpjItem->amount_lpj);
+                }
                 $kasbonItem = KasbonTramperItem::find($lpjItem->id_kasbon_tram_item);
                 if ($kasbonItem) {
                     JoTramperItem::where('id_jo_tram_item', $kasbonItem->id_jo_tram_item)->delete();
