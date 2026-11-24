@@ -1455,7 +1455,7 @@ $(document).ready(function() {
         $('#joInfoModal').modal('show');
 
         $.ajax({
-            url: '{{ route("invoice-contract.jo.info", $invoice->id_invoice_cont) }}',
+            url: '{{ route("invoice-contract.jo.info", $invoice->id_invoice_contract) }}',
             method: 'GET',
             data: { id_jo_cont: joId },
             headers: {'X-CSRF-TOKEN': '{{ csrf_token() }}'},
