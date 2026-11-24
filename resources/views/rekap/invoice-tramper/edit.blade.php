@@ -217,7 +217,7 @@
                 </select>
             </div>
             <div class="col-md-1 d-flex align-items-end">
-                <button type="button" id="btnJoInfo" class="btn btn-outline-info w-100" title="View JO Info">
+                <button type="button" id="btnJoInfo" class="btn btn-outline-info w-100" title="View JO Info" disabled>
                     <i class="fas fa-info-circle"></i>
                 </button>
             </div>
@@ -1437,10 +1437,8 @@ $('#btnSaveItemInput').on('click', saveItem);
 
 // ── JO Change Logic ──
 $(document).ready(function() {
-    var currentJoId = {{ $invoice->id_jo_tram ?? 'null' }};
+    var currentJoId = {{ $invoice->id_jo_tram ? (int)$invoice->id_jo_tram : 'null' }};
     var pendingJoId = null;
-    // Set initial button state
-    if (!currentJoId) $('#btnJoInfo').prop('disabled', true);
 
     updateKursModalBadge();
     setupRupiahInput(document.getElementById('modalKursDisplay'));
@@ -1457,7 +1455,7 @@ $(document).ready(function() {
 
     // Info button → open modal
     $('#btnJoInfo').on('click', function() {
-        var joId = $('#hdrJoSelect').val() || currentJoId;
+        var joId = $('#hdrJoSelect').val();
         if (!joId) return;
         pendingJoId = joId;
         $('#joInfoBody').html('<div class="col-12 text-center py-4"><div class="spinner-border text-success" role="status"></div><div class="mt-2 text-muted">Loading...</div></div>');
@@ -1743,6 +1741,7 @@ $(document).ready(function() {
     $('#inputCoa').select2({theme:'bootstrap-5', placeholder:'— Select COA —', allowClear:true, width:'100%'});
     $('.s2-coa-edit').select2({theme:'bootstrap-5', placeholder:'— Select COA (optional) —', allowClear:true, width:'100%'});
     $('.s2-jo-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Job Order --', allowClear:true, width:'100%'});
+    if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
     // Select2 fires 'select2:select' and 'select2:clear' instead of native change for some builds
     $('#hdrJoSelect').on('select2:select select2:clear', function() { $(this).trigger('change'); });
     $('.s2-vessel-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Vessel --', allowClear:true, width:'100%'});
