@@ -71,7 +71,6 @@
                                     data-contract="{{ $jo->contract?->no_contract }}"
                                     {{ old('id_jo_cont', $joContract?->id_jo_cont) == $jo->id_jo_cont ? 'selected' : '' }}>
                                     {{ $jo->no_jo_cont }}{{ $jo->title ? ' - '.$jo->title : '' }}
-                                    @if($jo->contract?->customer)– {{ $jo->contract->customer->customer }}@endif
                                 </option>
                             @endforeach
                         </select>
@@ -329,7 +328,7 @@ $(document).ready(function(){
                     itemRows += `<tr style="background:#fffbeb;"><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td><td style="font-weight:700;color:#b45309;text-align:center;background:#fef3c7;vertical-align:middle;">Tax</td><td style="vertical-align:middle;">${p.name}${p.persen?' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>':''}</td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;">${usdLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;">${nomIdrCell}</td><td style="vertical-align:middle;">${nomHppCell}</td></tr>`;
                 });
                 var gtPendIdr = 0, gtPendUsd = 0, gtSell = 0, gtHpp = 0;
-                sortedItems.forEach(function(it) { gtPendIdr += it.pend_raw||0; gtPendUsd += it.pend_usd_raw||0; gtSell += it.sell_raw||0; gtHpp += it.hpp_raw||0; });
+                sortedItems.forEach(function(it) { gtPendIdr += parseId(it.pend_idr); gtPendUsd += parseId(it.pend_usd); gtSell += parseId(it.sell_idr); gtHpp += parseId(it.hpp); });
                 function parseId(s) { return parseFloat((s||'0').replace(/\./g,'').replace(',','.')); }
                 res.pajak_items.forEach(function(p) { gtSell += parseId(p.nominal_idr); gtHpp += parseId(p.nominal_hpp); });
                 function fmt(n) { return n.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}); }

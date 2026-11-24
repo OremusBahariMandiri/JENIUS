@@ -331,10 +331,10 @@ $(document).ready(function(){
                 // grand total semua kolom
                 var gtPendIdr = 0, gtPendUsd = 0, gtSell = 0, gtHpp = 0;
                 sortedItems.forEach(function(it) {
-                    gtPendIdr += it.pend_raw || 0;
+                    gtPendIdr += parseId(it.pend_idr);
                     gtPendUsd += it.pend_usd_raw || 0;
-                    gtSell    += it.sell_raw || 0;
-                    gtHpp     += it.hpp_raw || 0;
+                    gtSell += parseId(it.sell_idr);
+                    gtHpp += parseId(it.hpp);
                 });
                 function parseId(s) { return parseFloat((s||'0').replace(/\./g,'').replace(',','.')); }
                 res.pajak_items.forEach(function(p) {
