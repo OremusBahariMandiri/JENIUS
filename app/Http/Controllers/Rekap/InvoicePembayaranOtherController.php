@@ -345,6 +345,7 @@ class InvoicePembayaranOtherController extends Controller
             'sell_idr' => number_format($i->hargajual_idr ?? 0, 2, ',', '.'),
             'pend_idr' => number_format($i->pendapatan_idr ?? 0, 2, ',', '.'),
             'pend_usd' => number_format($i->pendapatan_usd ?? 0, 2, ',', '.'),
+            'hpp'      => number_format($i->hpp ?? 0, 2, ',', '.'),
             'kurs_usd' => $i->kurs_usd ? number_format($i->kurs_usd, 0, ',', '.') : null,
             'note'     => $i->note ?? null,
         ]);

@@ -476,7 +476,7 @@
 
         {{-- TABLE --}}
         <div class="table-responsive">
-            <table class="table table-invoice table-bordered mb-0" style="table-layout:fixed;min-width:1000px;width:100%;">
+            <table class="table table-invoice table-bordered mb-0" style="min-width:1300px;width:max-content;">
                 <colgroup>
                     <col style="width:38px;">
                     <col style="width:80px;">
@@ -1408,7 +1408,7 @@ $('#btnSaveItemInput').on('click', saveItem);
 
 // ── JO Change Logic ──
 $(document).ready(function() {
-    var currentJoId = {{ $invoice->id_jo_other ?? 'null' }};
+    var currentJoId = '{{ $invoice->id_jo_other ?? '' }}';
     var pendingJoId = null;
 
     if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
@@ -1650,7 +1650,7 @@ $(document).ready(function() {
 
                 $('#joInfoBody').html(tabs);
 
-                if (parseInt(joId) !== parseInt(currentJoId)) {
+                if (String(joId) !== String(currentJoId)) {
                     $('#btnConfirmChangeJo').show();
                     $('#joInfoNote').html('<i class="fas fa-exclamation-triangle text-warning me-1"></i> Changing JO will reset all invoice items.');
                 } else {
@@ -1685,7 +1685,7 @@ $(document).ready(function() {
             success: function(res) {
                 $('#joInfoModal').modal('hide');
                 if (res.success) {
-                    currentJoId = parseInt(joId);
+                    currentJoId = String(joId);
                     showFloatingAlert('success', res.message);
                     setTimeout(function() { location.reload(); }, 1800);
                 } else {
