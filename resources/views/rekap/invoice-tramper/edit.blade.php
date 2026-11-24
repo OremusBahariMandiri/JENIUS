@@ -230,10 +230,7 @@
                 <label class="form-label fw-semibold">Customer</label>
                 <input type="text" id="hdrToCustomer" class="form-control" value="{{ $invoice->to_customer }}" readonly style="background:#e9ecef;">
             </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Contract No</label>
-                <input type="text" id="hdrContractNo" class="form-control" value="{{ $invoice->contract_no }}" readonly style="background:#e9ecef;">
-            </div>
+
             <div class="col-md-6">
                 <label class="form-label fw-semibold">Invoice Date</label>
                 <input type="date" id="hdrTglInvoice" class="form-control" value="{{ $invoice->tgl_invoice?->format('Y-m-d') }}">
@@ -1445,17 +1442,15 @@ $(document).ready(function() {
 
     updateKursModalBadge();
     setupRupiahInput(document.getElementById('modalKursDisplay'));
-    if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
 
     // Auto-fill Title/Customer/Contract from option data attributes
     $('#hdrJoSelect').on('change', function() {
         var opt = $(this).find('option:selected');
         var joId = $(this).val();
         $('#btnJoInfo').prop('disabled', !joId);
-        if (!joId) { $('#hdrTitle').val(''); $('#hdrToCustomer').val(''); $('#hdrContractNo').val(''); return; }
+        if (!joId) { $('#hdrTitle').val(''); $('#hdrToCustomer').val(''); return; }
         $('#hdrTitle').val(opt.data('title') || '');
         $('#hdrToCustomer').val(opt.data('customer') || '');
-        $('#hdrContractNo').val(opt.data('contract') || '');
     });
 
     // Info button → open modal
@@ -1746,6 +1741,10 @@ $(document).ready(function() {
     $('#inputCoa').select2({theme:'bootstrap-5', placeholder:'— Select COA —', allowClear:true, width:'100%'});
     $('.s2-coa-edit').select2({theme:'bootstrap-5', placeholder:'— Select COA (optional) —', allowClear:true, width:'100%'});
     $('.s2-jo-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Job Order --', allowClear:true, width:'100%'});
+    // Enable info button if JO already selected on page load
+    if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
+    // Select2 fires 'select2:select' and 'select2:clear' instead of native change for some builds
+    $('#hdrJoSelect').on('select2:select select2:clear', function() { $(this).trigger('change'); });
     $('.s2-vessel-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Vessel --', allowClear:true, width:'100%'});
     $('.s2-jetty-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Jetty --', allowClear:true, width:'100%'});
     setupRupiahInput(document.getElementById('inputNominalInvoice'));

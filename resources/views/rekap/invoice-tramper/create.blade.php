@@ -92,11 +92,7 @@
                         <input type="text" name="to_customer" id="toCustomer" class="form-control"
                                value="{{ old('to_customer', $joTramper?->customer?->customer) }}" readonly style="background:#e9ecef;">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Contract No</label>
-                        <input type="text" name="contract_no" id="contractNo" class="form-control"
-                               value="{{ old('contract_no') }}">
-                    </div>
+
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Invoice Date</label>
                         <input type="date" name="tgl_invoice" class="form-control"
@@ -251,7 +247,6 @@ $(document).ready(function(){
         $('#btnJoInfo').prop('disabled', !joId);
         $('#toCustomer').val(opt.data('customer') || '');
         $('#titleField').val(opt.data('title') || '');
-        $('#contractNo').val(opt.data('contract') || '');
     });
 
     // ── Info button → open modal ──
