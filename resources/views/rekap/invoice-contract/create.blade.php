@@ -378,5 +378,6 @@ $(document).ready(function(){
         return '<div class="col-6"><div style="background:#f0fdf4;border-radius:8px;padding:10px 14px;border:1px solid #bbf7d0;margin-bottom:4px;"><div style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;"><i class="' + icon + ' me-1"></i>' + label + '</div><div style="font-size:.92rem;font-weight:800;color:' + color + ';">' + (value || '—') + '</div></div></div>';
     }
 
+});
 </script>
 @endpush
