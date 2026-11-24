@@ -349,7 +349,7 @@ $(document).ready(function(){
                 function fmt(n) { return n.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}); }
                 function gtCell(lbl, val, isDark) {
                     var bg = isDark ? 'background:#059669;color:#fff;border:none;' : 'background:#e9ecef;color:#495057;border:1px solid #ced4da;';
-                    return `<div style="display:flex;align-items:center;gap:4px;"><span style="${bg}padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">${lbl}</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;color:#fff;">${val}</span></div>`;
+                    return `<div style="display:flex;align-items:center;gap:4px;"><span style="${bg}padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">${lbl}</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;color:#1a1a1a;">${val}</span></div>`;
                 }
                 var itemTfoot = `<tfoot><tr style="background:#2c3e50;color:#fff;">
                     <td colspan="3" class="text-end fw-bold" style="font-size:.8rem;padding:.4rem .5rem;">GRAND TOTAL</td>
