@@ -358,7 +358,7 @@ class InvoicePembayaranTramperController extends Controller
         $kasbons = KasbonTramper::with('items')
             ->where('id_jo_tram', $joId)->get();
         $kasbonList = $kasbons->map(fn($k) => [
-            'nomor'  => $k->nomor ?? $k->id_kasbon_tram ?? '-',
+            'no_ca'  => $k->id_kasbon_tram ?? '-',
             'tgl'    => $k->tgl_kasbon ? $k->tgl_kasbon->format('d M Y') : '-',
             'status' => $k->ca_release_status ?? '-',
             'total'  => number_format($k->items->sum('total_kasbon'), 2, ',', '.'),
