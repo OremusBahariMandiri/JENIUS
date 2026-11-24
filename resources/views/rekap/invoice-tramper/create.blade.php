@@ -241,6 +241,8 @@ $(document).ready(function(){
     // Enable info button if JO pre-selected
     if ($('#joSelect').val()) $('#btnJoInfo').prop('disabled', false);
 
+    $('#joSelect').on('select2:select select2:clear', function() { $(this).trigger('change'); });
+
     $('#joSelect').on('change', function(){
         const opt = $(this).find(':selected');
         const joId = $(this).val();
