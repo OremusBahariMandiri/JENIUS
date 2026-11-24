@@ -183,10 +183,10 @@
                                                 <i class="fas fa-ship me-1"></i>{{ $lpj->joTramper->vessel->vessel_name ?? '-' }}
                                             @endif
                                             @if($lpj->joTramper->port)
-                                                &nbsp;·&nbsp;<i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->port_name ?? '-' }}
+                                                &nbsp;·&nbsp;<i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->name_port ?? '-' }}
                                             @endif
                                             @if($lpj->joTramper->customer)
-                                                &nbsp;·&nbsp;<i class="fas fa-building me-1"></i>{{ $lpj->joTramper->customer->nama_customer ?? '-' }}
+                                                &nbsp;·&nbsp;<i class="fas fa-building me-1"></i>{{ $lpj->joTramper->customer->customer ?? '-' }}
                                             @endif
                                         </div>
                                     </div>
