@@ -536,7 +536,7 @@ class InvoicePembayaranContractController extends Controller
         $kasbons = \App\Models\Data\KasbonContract::with('items')
             ->where('id_jo_cont', $joId)->get();
         $kasbonList = $kasbons->map(fn($k) => [
-            'nomor'   => $k->nomor ?? $k->id_kasbon_cont ?? '-',
+            'no_ca'   => $k->id_kasbon_cont ?? '-',
             'tgl'     => $k->tgl_kasbon ? $k->tgl_kasbon->format('d M Y') : '-',
             'status'  => $k->ca_release_status ?? '-',
             'total'   => number_format($k->items->sum('total_kasbon'), 2, ',', '.'),
