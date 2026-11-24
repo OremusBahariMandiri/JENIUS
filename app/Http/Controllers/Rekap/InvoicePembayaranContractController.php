@@ -490,6 +490,72 @@ class InvoicePembayaranContractController extends Controller
         return redirect()->route('invoice-contract.index')->with('success', 'Invoice Contract successfully deleted.');
     }
     /* ─────────────── AJAX: GET JO INFO (create page, no invoice context) ─────────────── */
+
+    public function syncItems(Request $request, $id)
+    {
+        try {
+            DB::beginTransaction();
+            $invoice = InvoicePembayaranContract::with(['items', 'joContract.items', 'joContract.pajakItems'])->findOrFail($id);
+            $jo = $invoice->joContract;
+            if (!$jo) return response()->json(['success' => false, 'message' => 'JO not found'], 404);
+
+            $existingItemIds  = $invoice->items->where('item_type', 'item')->pluck('id_jo_cont_item')->filter()->values()->toArray();
+            $existingPajakIds = $invoice->items->where('item_type', 'tax')->pluck('id_jo_cont_pajak')->filter()->values()->toArray();
+
+            $joItemIds  = $jo->items->pluck('id_jo_cont_item')->values()->toArray();
+            $joPajakIds = $jo->pajakItems->pluck('id_jo_cont_pajak')->values()->toArray();
+
+            $added = 0; $removed = 0;
+
+            foreach ($jo->items as $joItem) {
+                if (!in_array($joItem->id_jo_cont_item, $existingItemIds)) {
+                    InvoicePembayaranContractItem::create([
+                        'id_invoice_contract' => $invoice->id_invoice_contract,
+                        'id_jo_cont_item'     => $joItem->id_jo_cont_item,
+                        'item_type'           => 'item',
+                        'nominal_invoice'     => 0,
+                        'is_reimbursement'    => false,
+                    ]);
+                    $added++;
+                }
+            }
+            foreach ($jo->pajakItems as $pajak) {
+                if (!in_array($pajak->id_jo_cont_pajak, $existingPajakIds)) {
+                    InvoicePembayaranContractItem::create([
+                        'id_invoice_contract' => $invoice->id_invoice_contract,
+                        'id_jo_cont_pajak'    => $pajak->id_jo_cont_pajak,
+                        'item_type'           => 'tax',
+                        'nominal_invoice'     => $pajak->nominal_pajak ?? 0,
+                        'is_reimbursement'    => false,
+                        'deskripsi'           => $pajak->nama_pajak,
+                    ]);
+                    $added++;
+                }
+            }
+            foreach ($invoice->items as $invItem) {
+                if ($invItem->item_type === 'item' && $invItem->id_jo_cont_item && !in_array($invItem->id_jo_cont_item, $joItemIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+                if ($invItem->item_type === 'tax' && $invItem->id_jo_cont_pajak && !in_array($invItem->id_jo_cont_pajak, $joPajakIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+            }
+
+            DB::commit();
+            return response()->json(['success' => true, 'added' => $added, 'removed' => $removed,
+                'message' => "Sync complete: {$added} item(s) added, {$removed} item(s) removed."]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => 'Sync failed: ' . $e->getMessage()], 500);
+        }
+    }
+
     public function getJoInfoCreate(Request $request)
     {
         return $this->getJoInfo($request, null);

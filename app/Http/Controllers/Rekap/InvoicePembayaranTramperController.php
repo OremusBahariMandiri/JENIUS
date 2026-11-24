@@ -324,6 +324,77 @@ class InvoicePembayaranTramperController extends Controller
         return redirect()->route('invoice-tramper.index')->with('success', 'Invoice Tramper successfully deleted.');
     }
 
+
+    public function syncItems(Request $request, $id)
+    {
+        try {
+            DB::beginTransaction();
+            $invoice = InvoicePembayaranTramper::with(['items', 'joTramper.items', 'joTramper.pajakItems'])->findOrFail($id);
+            $jo = $invoice->joTramper;
+            if (!$jo) return response()->json(['success' => false, 'message' => 'JO not found'], 404);
+
+            // Current item FKs in invoice
+            $existingItemIds = $invoice->items->where('item_type', 'item')->pluck('id_jo_tram_item')->filter()->values()->toArray();
+            $existingPajakIds = $invoice->items->where('item_type', 'tax')->pluck('id_jo_tram_pajak')->filter()->values()->toArray();
+
+            // JO item FKs
+            $joItemIds  = $jo->items->pluck('id_jo_tram_item')->values()->toArray();
+            $joPajakIds = $jo->pajakItems->pluck('id_jo_tram_pajak')->values()->toArray();
+
+            $added = 0; $removed = 0;
+
+            // Add new JO items not yet in invoice
+            foreach ($jo->items as $joItem) {
+                if (!in_array($joItem->id_jo_tram_item, $existingItemIds)) {
+                    InvoicePembayaranTramperItem::create([
+                        'id_invoice_tramper' => $invoice->id_invoice_tramper,
+                        'id_jo_tram_item'    => $joItem->id_jo_tram_item,
+                        'item_type'          => 'item',
+                        'nominal_invoice'    => 0,
+                        'is_reimbursement'   => false,
+                    ]);
+                    $added++;
+                }
+            }
+            // Add new tax items not yet in invoice
+            foreach ($jo->pajakItems as $pajak) {
+                if (!in_array($pajak->id_jo_tram_pajak, $existingPajakIds)) {
+                    InvoicePembayaranTramperItem::create([
+                        'id_invoice_tramper' => $invoice->id_invoice_tramper,
+                        'id_jo_tram_pajak'   => $pajak->id_jo_tram_pajak,
+                        'item_type'          => 'tax',
+                        'nominal_invoice'    => $pajak->nominal_pajak ?? 0,
+                        'is_reimbursement'   => false,
+                        'deskripsi'          => $pajak->nama_pajak,
+                    ]);
+                    $added++;
+                }
+            }
+            // Remove invoice items whose JO item/pajak no longer exists
+            foreach ($invoice->items as $invItem) {
+                if ($invItem->item_type === 'item' && $invItem->id_jo_tram_item && !in_array($invItem->id_jo_tram_item, $joItemIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+                if ($invItem->item_type === 'tax' && $invItem->id_jo_tram_pajak && !in_array($invItem->id_jo_tram_pajak, $joPajakIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+            }
+
+            DB::commit();
+            return response()->json(['success' => true, 'added' => $added, 'removed' => $removed,
+                'message' => "Sync complete: {$added} item(s) added, {$removed} item(s) removed."]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => 'Sync failed: ' . $e->getMessage()], 500);
+        }
+    }
+
     public function getJoInfoCreate(Request $request) { return $this->getJoInfo($request, null); }
 
     public function getJoInfo(Request $request, $id)

@@ -245,9 +245,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('jo-tramper/pajak/store', [JoTramperController::class, 'storePajak'])->name('jo-tramper.pajak.store');
         Route::delete('jo-tramper/pajak/destroy/{id}', [JoTramperController::class, 'destroyPajak'])->name('jo-tramper.pajak.destroy');
         Route::put('jo-tramper/pajak/update/{id}', [JoTramperController::class, 'updatePajak'])->name('jo-tramper.pajak.update');
+        Route::post('jo-tramper/pajak/recalc/{joTramId}', [JoTramperController::class, 'recalcPajak'])->name('jo-tramper.pajak.recalc');
+        Route::post('jo-tramper/items/update-kurs-all/{joTramId}', [JoTramperController::class, 'updateAllItemKurs'])->name('jo-tramper.items.update-kurs-all');
         Route::post('jo-other/pajak/store', [JoOtherController::class, 'storePajak'])->name('jo-other.pajak.store');
         Route::delete('jo-other/pajak/destroy/{id}', [JoOtherController::class, 'destroyPajak'])->name('jo-other.pajak.destroy');
         Route::put('jo-other/pajak/update/{id}', [JoOtherController::class, 'updatePajak'])->name('jo-other.pajak.update');
+        Route::post('jo-other/pajak/recalc/{joOtherId}', [JoOtherController::class, 'recalcPajak'])->name('jo-other.pajak.recalc');
+        Route::post('jo-other/items/update-kurs-all/{joOtherId}', [JoOtherController::class, 'updateAllItemKurs'])->name('jo-other.items.update-kurs-all');
         Route::get(
             'jo-tramper/item/check-relations/{id}',
             [JoTramperController::class, 'checkRelations']
@@ -349,6 +353,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/bulk-delete', [JoContractController::class, 'bulkDelete'])->name('bulk-delete');
         // Pajak routes
         Route::post('/pajak/store', [JoContractController::class, 'storePajak'])->name('pajak.store');
+        Route::get('/pajak/get/{id}', [JoContractController::class, 'getPajak'])->name('pajak.get');
         Route::put('/pajak/update/{id}', [JoContractController::class, 'updatePajak'])->name('pajak.update');
         Route::delete('/pajak/destroy/{id}', [JoContractController::class, 'destroyPajak'])->name('pajak.destroy');
         Route::post('/pajak/recalc/{joContId}', [JoContractController::class, 'recalcPajak'])->name('pajak.recalc');
@@ -741,6 +746,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{id}/items/bulk',  [InvoicePembayaranContractController::class, 'bulkSaveItems'])->name('items.bulk-save');
             Route::get('/{id}/jo-info',      [InvoicePembayaranContractController::class, 'getJoInfo'])->name('jo.info');
             Route::post('/{id}/change-jo',   [InvoicePembayaranContractController::class, 'changeJo'])->name('jo.change');
+            Route::post('/{id}/sync-items',   [InvoicePembayaranContractController::class, 'syncItems'])->name('items.sync');
             Route::get('/{id}/export-vda',     [InvoicePembayaranContractController::class, 'exportVda'])->name('export.vda');
             Route::get('/{id}/export-invoice',       [InvoicePembayaranContractController::class, 'exportInvoice'])->name('export.invoice');
             Route::get('/{id}/export-reimbursement', [InvoicePembayaranContractController::class, 'exportReimbursement'])->name('export.reimbursement');
@@ -761,6 +767,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{id}/items/bulk',  [InvoicePembayaranTramperController::class, 'bulkSaveItems'])->name('items.bulk-save');
             Route::get('/{id}/jo-info',      [InvoicePembayaranTramperController::class, 'getJoInfo'])->name('jo.info');
             Route::post('/{id}/change-jo',   [InvoicePembayaranTramperController::class, 'changeJo'])->name('jo.change');
+            Route::post('/{id}/sync-items',   [InvoicePembayaranTramperController::class, 'syncItems'])->name('items.sync');
             Route::get('/{id}/export-vda',          [InvoicePembayaranTramperController::class, 'exportVda'])->name('export.vda');
             Route::get('/{id}/export-invoice',      [InvoicePembayaranTramperController::class, 'exportInvoice'])->name('export.invoice');
             Route::get('/{id}/export-reimbursement',[InvoicePembayaranTramperController::class, 'exportReimbursement'])->name('export.reimbursement');
