@@ -212,26 +212,8 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
 <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
 <style>
-#invoiceContractTable td {
-    max-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-/* Kolom yang boleh wrap */
-#invoiceContractTable td:nth-child(2),
-#invoiceContractTable td:nth-child(5) {
-    white-space: normal;
-    word-break: break-word;
-}
-/* Kolom angka jangan wrap */
-#invoiceContractTable td:nth-child(8),
-#invoiceContractTable td:nth-child(9),
-#invoiceContractTable td:nth-child(10),
-#invoiceContractTable td:nth-child(11),
-#invoiceContractTable td:nth-child(12) {
-    white-space: nowrap;
-}
+#invoiceContractTable td { white-space: nowrap; }
+#invoiceContractTable td:nth-child(5) { white-space: normal; min-width: 120px; }
 </style>
 @endpush
 
@@ -247,7 +229,6 @@ $(document).ready(function() {
     }
     var table = $('#invoiceContractTable').DataTable({
         responsive: true,
-        autoWidth: false,
         pageLength: 25,
         lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Semua']],
         order: [[1, 'asc']],
@@ -270,22 +251,6 @@ $(document).ready(function() {
             { responsivePriority: 13, targets: 9 },   // Reimbursement
             { responsivePriority: 14, targets: 12 },  // Close Note
             { responsivePriority: 15, targets: 13 },  // Reopen Note
-            // Width constraints
-            { width: '3%',  targets: 0  },
-            { width: '10%', targets: 1  },
-            { width: '9%',  targets: 2  },
-            { width: '10%', targets: 3  },
-            { width: '11%', targets: 4  },
-            { width: '7%',  targets: 5  },
-            { width: '7%',  targets: 6  },
-            { width: '7%',  targets: 7  },
-            { width: '5%',  targets: 8  },
-            { width: '6%',  targets: 9  },
-            { width: '8%',  targets: 10 },
-            { width: '8%',  targets: 11 },
-            { width: '5%',  targets: 12 },
-            { width: '5%',  targets: 13 },
-            { width: '8%',  targets: 14 },
         ],
         language: {
             search: 'Cari:',
