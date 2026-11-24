@@ -235,20 +235,21 @@ $(document).ready(function() {
             { orderable: false, targets: 0 },
             { orderable: false, targets: 14 },
             // responsivePriority: 1 = selalu tampil, makin besar makin duluan disembunyikan
-            { responsivePriority: 1,  targets: 14 },  // Actions
-            { responsivePriority: 2,  targets: 10 },      // Total Invoice
-            { responsivePriority: 3,  targets: 1 },       // Invoice No.
-            { responsivePriority: 4,  targets: 4 },       // Customer
-            { responsivePriority: 5,  targets: 2 },       // JO No.
-            { responsivePriority: 6,  targets: 3 },       // JO Title
-            { responsivePriority: 7,  targets: 11 },      // Diterima
-            { responsivePriority: 8,  targets: 7 },       // DPP/Base
-            { responsivePriority: 9,  targets: 5 },       // Date
-            { responsivePriority: 10, targets: 6 },       // Due Date
-            { responsivePriority: 11, targets: 8 },       // PPN
-            { responsivePriority: 12, targets: 9 },       // Reimbursement
-            { responsivePriority: 13, targets: 12 },      // Close Note
-            { responsivePriority: 14, targets: 13 },      // Reopen Note
+            { responsivePriority: 1,  targets: 0  },  // No. (selalu tampil)
+            { responsivePriority: 2,  targets: 14 },  // Actions (selalu tampil)
+            { responsivePriority: 3,  targets: 1 },   // Invoice No.
+            { responsivePriority: 4,  targets: 10 },  // Total Invoice
+            { responsivePriority: 5,  targets: 4 },   // Customer
+            { responsivePriority: 6,  targets: 2 },   // JO No.
+            { responsivePriority: 7,  targets: 3 },   // JO Title
+            { responsivePriority: 8,  targets: 11 },  // Diterima
+            { responsivePriority: 9,  targets: 7 },   // DPP/Base
+            { responsivePriority: 10, targets: 5 },   // Date
+            { responsivePriority: 11, targets: 6 },   // Due Date
+            { responsivePriority: 12, targets: 8 },   // PPN
+            { responsivePriority: 13, targets: 9 },   // Reimbursement
+            { responsivePriority: 14, targets: 12 },  // Close Note
+            { responsivePriority: 15, targets: 13 },  // Reopen Note
         ],
         language: {
             search: 'Cari:',
