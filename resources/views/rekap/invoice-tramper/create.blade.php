@@ -70,7 +70,7 @@
                                     data-title="{{ $jo->title }}"
                                     
                                     {{ old('id_jo_tram', $joTramper?->id_jo_tram) == $jo->id_jo_tram ? 'selected' : '' }}>
-                                    {{ $jo->no_jo_tram }}
+                                    {{ $jo->no_jo_tram }}{{ $jo->title ? ' - '.$jo->title : '' }}
                                     @if($jo->customer)– {{ $jo->customer->customer }}@endif
                                 </option>
                             @endforeach
