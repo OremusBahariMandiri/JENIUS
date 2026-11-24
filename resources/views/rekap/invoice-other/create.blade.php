@@ -68,10 +68,8 @@
                                 <option value="{{ $jo->id_jo_other }}"
                                     data-customer="{{ $jo->customer?->customer }}"
                                     data-title="{{ $jo->title }}"
-                                    
                                     {{ old('id_jo_other', $joOther?->id_jo_other) == $jo->id_jo_other ? 'selected' : '' }}>
-                                    {{ $jo->no_jo_other }}
-                                    @if($jo->customer)– {{ $jo->customer->customer }}@endif
+                                    {{ $jo->no_jo_other }}{{ $jo->title ? ' - '.$jo->title : '' }}
                                 </option>
                             @endforeach
                         </select>
@@ -245,6 +243,9 @@ $(document).ready(function(){
     // Enable info button if JO pre-selected
     if ($('#joSelect').val()) $('#btnJoInfo').prop('disabled', false);
 
+    // Forward Select2 events as native change so the handler below fires
+    $('#joSelect').on('select2:select select2:clear', function() { $(this).trigger('change'); });
+
     $('#joSelect').on('change', function(){
         const opt = $(this).find(':selected');
         const joId = $(this).val();
@@ -282,9 +283,9 @@ $(document).ready(function(){
                 <ul class="nav nav-tabs px-3 pt-3" id="joInfoTabs" role="tablist" style="border-bottom:1px solid #e5e7eb;">
                     <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoOverview" style="font-size:.85rem;"><i class="fas fa-info-circle me-1"></i>Overview</button></li>
                     <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoItems" style="font-size:.85rem;"><i class="fas fa-list me-1"></i>Items <span class="badge bg-secondary ms-1">${res.items.length + res.pajak_items.length}</span></button></li>
-                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoKasbon" style="font-size:.85rem;"><i class="fas fa-wallet me-1"></i>Kasbon <span class="badge bg-secondary ms-1">${res.kasbon.length}</span></button></li>
+                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoKasbon" style="font-size:.85rem;"><i class="fas fa-wallet me-1"></i>CA <span class="badge bg-secondary ms-1">${res.kasbon.length}</span></button></li>
                     <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoLpj" style="font-size:.85rem;"><i class="fas fa-receipt me-1"></i>LPJ <span class="badge bg-secondary ms-1">${res.lpj.length}</span></button></li>
-                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoMutasi" style="font-size:.85rem;"><i class="fas fa-exchange-alt me-1"></i>Mutasi <span class="badge bg-secondary ms-1">${res.mutasi_penerimaan.length + res.mutasi_pembayaran.length}</span></button></li>
+                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoMutasi" style="font-size:.85rem;"><i class="fas fa-exchange-alt me-1"></i>Mutation <span class="badge bg-secondary ms-1">${res.mutasi_penerimaan.length + res.mutasi_pembayaran.length}</span></button></li>
                 </ul>
                 <div class="tab-content p-3" id="joInfoTabContent">`;
 
@@ -304,20 +305,35 @@ $(document).ready(function(){
                     ? `<div class="d-flex align-items-center gap-2 mb-2 mt-2 px-1"><span style="background:#059669;color:#fff;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:700;"><i class="fas fa-dollar-sign me-1"></i>Exchange Rate: IDR ${res.kurs_usd}</span><span style="font-size:.78rem;color:#6b7280;">${res.tgl_kurs_usd ? '<i class="fas fa-calendar me-1"></i>'+res.tgl_kurs_usd : ''}</span></div>`
                     : `<div class="mb-2 mt-2 px-1"><span style="background:#e5e7eb;color:#6b7280;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:600;"><i class="fas fa-dollar-sign me-1"></i>Exchange Rate: —</span></div>`;
 
+                // Sort items by category so rowspan merges correctly
+                var sortedItems = res.items.slice().sort(function(a, b) {
+                    return (a.category || '-').localeCompare(b.category || '-');
+                });
                 var itemRows = '', rowNum = 1;
                 var catSpans = {};
-                res.items.forEach(function(it) { var cat = it.category||'-'; catSpans[cat]=(catSpans[cat]||0)+1; });
+                sortedItems.forEach(function(it) { var cat = it.category||'-'; catSpans[cat]=(catSpans[cat]||0)+1; });
                 var catSeen = {};
-                res.items.forEach(function(it) {
+                sortedItems.forEach(function(it) {
                     var cat = it.category||'-', showCat = !catSeen[cat];
                     if (showCat) catSeen[cat]=true;
-                    var catCell = showCat ? `<td rowspan="${catSpans[cat]}" style="vertical-align:middle;font-weight:600;text-align:center;background:#f0fdf4;color:#065f46;">${cat}</td>` : '';
-                    itemRows += `<tr><td class="text-center">${rowNum++}</td>${catCell}<td>${it.name}${it.note?'<br><small class="text-muted fst-italic">'+it.note+'</small>':''}</td><td class="text-end">${it.pend_idr}</td><td class="text-end">${it.pend_usd}</td><td class="text-end">${it.sell_idr}</td><td class="text-end">${it.hpp}</td></tr>`;
+                    var catCell = showCat
+                        ? `<td rowspan="${catSpans[cat]}" style="vertical-align:middle;font-weight:700;text-align:center;color:#1a1a1a;">${cat}</td>`
+                        : '';
+                    var idrLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span>';
+                    var usdLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">USD</span>';
+                    var pendIdrCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.pend_idr}</span></div>`;
+                    var pendUsdCell = `<div style="display:flex;align-items:center;gap:4px;">${usdLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.pend_usd}</span></div>`;
+                    var sellCell   = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.sell_idr}</span></div>`;
+                    var hppCell    = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.hpp}</span></div>`;
+                    itemRows += `<tr><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td>${catCell}<td style="vertical-align:middle;color:#1a1a1a;">${it.name}${it.note?'<br><small class="text-muted fst-italic">'+it.note+'</small>':''}</td><td style="vertical-align:middle;">${pendIdrCell}</td><td style="vertical-align:middle;">${pendUsdCell}</td><td style="vertical-align:middle;">${sellCell}</td><td style="vertical-align:middle;">${hppCell}</td></tr>`;
                 });
                 res.pajak_items.forEach(function(p) {
-                    itemRows += `<tr style="background:#fffbeb;"><td class="text-center">${rowNum++}</td><td style="color:#b45309;font-weight:700;text-align:center;background:#fef3c7;">Tax</td><td>${p.name}${p.persen?' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>':''}</td><td class="text-end">0,00</td><td class="text-end">0,00</td><td class="text-end fw-bold">${p.nominal_idr}</td><td class="text-end fw-bold">${p.nominal_hpp}</td></tr>`;
+                    var idrLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span>';
+                    var nomIdrCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${p.nominal_idr}</span></div>`;
+                    var nomHppCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${p.nominal_hpp}</span></div>`;
+                    itemRows += `<tr style="background:#fffbeb;"><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td><td style="font-weight:700;color:#b45309;text-align:center;background:#fef3c7;vertical-align:middle;">Tax</td><td style="vertical-align:middle;">${p.name}${p.persen?' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>':''}</td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">USD</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;">${nomIdrCell}</td><td style="vertical-align:middle;">${nomHppCell}</td></tr>`;
                 });
-                tabs += `<div class="tab-pane fade" id="tabJoItems"><div class="px-3">${kursInfo}<div class="table-responsive" style="max-height:320px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0" style="font-size:.8rem;"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:1;"><tr><th style="width:40px;">No.</th><th style="min-width:100px;">Category</th><th>Item</th><th class="text-end" style="min-width:90px;">Inc. IDR</th><th class="text-end" style="min-width:80px;">Inc. USD</th><th class="text-end" style="min-width:90px;">Sell</th><th class="text-end" style="min-width:90px;">HPP</th></tr></thead><tbody>${itemRows||'<tr><td colspan="7" class="text-center text-muted py-3">No items</td></tr>'}</tbody></table></div></div></div>`;
+                tabs += `<div class="tab-pane fade" id="tabJoItems"><div class="px-3">${kursInfo}<div class="table-responsive" style="max-height:320px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0" style="font-size:.8rem;"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:1;text-align:center;"><tr><th style="width:40px;">No.</th><th style="min-width:100px;">Category</th><th>Item</th><th style="min-width:110px;">Inc. IDR</th><th style="min-width:100px;">Inc. USD</th><th style="min-width:110px;">Sell (IDR)</th><th style="min-width:100px;">HPP (IDR)</th></tr></thead><tbody>${itemRows||'<tr><td colspan="7" class="text-center text-muted py-3">No items</td></tr>'}</tbody></table></div></div></div>`;
 
                 var kasbonRows = '';
                 res.kasbon.forEach(function(k) {
