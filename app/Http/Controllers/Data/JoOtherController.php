@@ -22,6 +22,8 @@ use App\Models\Data\JoOtherPajak;
 use App\Models\Master\Pajak;
 use App\Models\Data\LpjOtherItem;
 use App\Traits\LogsActivity;
+use App\Models\Data\InvoicePembayaranOther;
+use App\Models\Data\InvoicePembayaranOtherItem;
 
 class JoOtherController extends Controller
 {
@@ -1044,6 +1046,32 @@ class JoOtherController extends Controller
             $item->load('invoice');
             DB::commit();
 
+            // Auto-sync: tambahkan item ke semua invoice other yang terkait JO ini
+            try {
+                $invoices = InvoicePembayaranOther::where('id_jo_other', $request->id_jo_other)->get();
+                foreach ($invoices as $inv) {
+                    $exists = InvoicePembayaranOtherItem::where('id_invoice_other', $inv->id_invoice_other)
+                        ->where('id_jo_other_item', $item->id_jo_other_item)
+                        ->exists();
+                    if (!$exists) {
+                        InvoicePembayaranOtherItem::create([
+                            'id_invoice_other'    => $inv->id_invoice_other,
+                            'id_jo_other_item'    => $item->id_jo_other_item,
+                            'item_type'           => 'regular',
+                            'nominal_invoice'     => 0,
+                            'nominal_invoice_usd' => 0,
+                            'is_reimbursement'    => false,
+                        ]);
+                    }
+                }
+                Log::info('Invoice items auto-synced for new JO other item', [
+                    'id_jo_other_item' => $item->id_jo_other_item,
+                    'invoice_count'    => $invoices->count(),
+                ]);
+            } catch (\Exception $syncEx) {
+                Log::error('Invoice other auto-sync failed (non-fatal)', ['error' => $syncEx->getMessage()]);
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Item added successfully',
@@ -1209,6 +1237,15 @@ class JoOtherController extends Controller
 
             // Hapus juga kasbon item placeholder kosong (nilai_kasbon = 0)
             KasbonOtherItem::where('id_jo_other_item', (string) $id)->delete();
+
+            // Auto-sync: hapus invoice items yang nominal_invoice = 0 (belum diisi)
+            $deletedInvoiceItems = InvoicePembayaranOtherItem::where('id_jo_other_item', (string) $id)
+                ->where('nominal_invoice', 0)
+                ->delete();
+            Log::info('Invoice items auto-removed for deleted JO other item', [
+                'id_jo_other_item'      => $id,
+                'deleted_invoice_items' => $deletedInvoiceItems,
+            ]);
 
             $item->delete();
             DB::commit();
@@ -1586,6 +1623,74 @@ class JoOtherController extends Controller
                 'include_selling'   => $record->include_selling,
                 'include_hpp'       => $record->include_hpp,
             ]]);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function recalcPajak(Request $request, $joOtherId)
+    {
+        DB::beginTransaction();
+        try {
+            $joOther  = JoOther::with('items', 'pajakItems')->findOrFail($joOtherId);
+            $dasar    = (float) $joOther->items->sum('hargajual_idr');
+            $dasarHpp = (float) $joOther->items->sum('hpp_ops');
+            foreach ($joOther->pajakItems as $p) {
+                $nominalJual = $p->include_selling ? round($dasar    * ($p->persentase / 100), 2) : (float) $p->nominal_pajak;
+                $nominalHpp  = $p->include_hpp     ? round($dasarHpp * ($p->persentase / 100), 2) : (float) $p->nominal_pajak_hpp;
+                $p->update([
+                    'dasar_pengenaan'     => $dasar,
+                    'dasar_pengenaan_hpp' => $dasarHpp,
+                    'nominal_pajak'       => $nominalJual,
+                    'nominal_pajak_hpp'   => $nominalHpp,
+                ]);
+            }
+            DB::commit();
+            return response()->json([
+                'success' => true,
+                'items'   => $joOther->fresh('pajakItems')->pajakItems->map(fn($p) => [
+                    'id'               => $p->id_jo_other_pajak,
+                    'include_selling'  => $p->include_selling ? 1 : 0,
+                    'include_hpp'      => $p->include_hpp     ? 1 : 0,
+                    'nominal_pajak'    => (float) $p->nominal_pajak,
+                    'nominal_pajak_hpp'=> (float) $p->nominal_pajak_hpp,
+                ]),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function updateAllItemKurs(Request $request, $joOtherId)
+    {
+        $validator = Validator::make($request->all(), [
+            'kurs_usd'     => 'required|numeric|min:1',
+            'tgl_kurs_usd' => 'required|date',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        try {
+            $joOther = JoOther::with('items')->findOrFail($joOtherId);
+            $newKurs = (float) $request->kurs_usd;
+            $newDate = $request->tgl_kurs_usd;
+            $updated = [];
+
+            foreach ($joOther->items as $item) {
+                if ((float) $item->pendapatan_usd > 0) {
+                    $newHargajualIdr = round((float) $item->pendapatan_usd * $newKurs, 2);
+                    $item->update([
+                        'kurs_usd'      => $newKurs,
+                        'tgl_kurs_usd'  => $newDate,
+                        'hargajual_idr' => $newHargajualIdr,
+                    ]);
+                    $updated[] = ['id' => $item->id_jo_other_item, 'hargajual_idr' => $newHargajualIdr];
+                }
+            }
+
+            return response()->json(['success' => true, 'updated' => $updated]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
