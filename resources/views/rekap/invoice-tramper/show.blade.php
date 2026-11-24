@@ -87,7 +87,6 @@
                     ['label' => 'Job Order',        'value' => $invoice->joTramper?->no_jo_tram ?? '-'],
                     ['label' => 'Title',            'value' => $invoice->title],
                     ['label' => 'Customer',         'value' => $invoice->to_customer],
-                    ['label' => 'Contract No',      'value' => $invoice->contract_no],
                     ['label' => 'Invoice Date',     'value' => $invoice->tgl_invoice?->format('d/m/Y')],
                     ['label' => 'Due Date',         'value' => $invoice->due_date?->format('d/m/Y')],
                     ['label' => 'Vessel',           'value' => $invoice->kapal],
