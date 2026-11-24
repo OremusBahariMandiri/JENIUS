@@ -104,7 +104,7 @@
 .currency-input.input-invalid { border-color:#dc3545 !important; box-shadow:0 0 0 .2rem rgba(220,53,69,.2) !important; }
 .currency-input.input-valid { border-color:#10b981 !important; box-shadow:0 0 0 .2rem rgba(16,185,129,.15) !important; }
 .table-invoice thead th { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.table-invoice tbody td, .table-invoice tfoot td { overflow:hidden; }
+.table-invoice tbody td, .table-invoice tfoot td { overflow:visible; }
 .table-invoice tbody td:nth-child(2), .table-invoice tbody td:nth-child(3), .table-invoice tbody td.coa-display-cell, .table-invoice tbody td.category-cell { white-space:normal; word-break:break-word; }
 .final-save-section { position:sticky; bottom:0; background:#fff; padding:18px 20px; box-shadow:0 -4px 20px rgba(0,0,0,.1); border-radius:12px 12px 0 0; margin-top:30px; z-index:100; }
 .btn-final-back { background:linear-gradient(135deg,#868686,#5e5e5e); border:none; color:#fff; padding:13px 35px; border-radius:10px; font-weight:700; box-shadow:0 4px 15px rgba(27,27,27,.3); transition:all .3s; }
@@ -492,8 +492,8 @@
         </div>
 
         {{-- TABLE --}}
-        <div class="table-responsive">
-            <table class="table table-invoice table-bordered mb-0" style="table-layout:fixed;min-width:1000px;width:100%;">
+        <div class="table-responsive" style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+            <table class="table table-invoice table-bordered mb-0" style="min-width:1000px;width:max-content;">
                 <colgroup>
                     <col style="width:38px;">
                     <col style="width:72px;">
