@@ -791,6 +791,7 @@ class LpjTramperController extends Controller
             $lpj = LpjTramper::with([
                 'joTramper.customer',
                 'joTramper.port',
+                'joTramper.vessel',
                 'kasbons.kasbonTramper.items.joTramperItem.invoice',
                 'kasbons.kasbonTramper.items.joTramperPajak',
                 'items.chartOfAccount',

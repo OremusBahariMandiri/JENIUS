@@ -179,8 +179,11 @@
                                         <div class="jo-no">{{ $lpj->joTramper->no_jo_tram }}</div>
                                         <div class="jo-title">{{ $lpj->joTramper->title ?? '-' }}</div>
                                         <div class="jo-meta">
+                                            @if($lpj->joTramper->vessel)
+                                                <i class="fas fa-ship me-1"></i>{{ $lpj->joTramper->vessel->vessel_name ?? '-' }}
+                                            @endif
                                             @if($lpj->joTramper->port)
-                                                <i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->port_name ?? '-' }}
+                                                &nbsp;·&nbsp;<i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->port_name ?? '-' }}
                                             @endif
                                             @if($lpj->joTramper->customer)
                                                 &nbsp;·&nbsp;<i class="fas fa-building me-1"></i>{{ $lpj->joTramper->customer->nama_customer ?? '-' }}
