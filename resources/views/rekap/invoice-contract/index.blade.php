@@ -39,7 +39,7 @@
                 <table id="invoiceContractTable" class="table table-bordered table-striped table-hover align-middle small">
                     <thead class="table-light">
                         <tr>
-                            <th class="text-center" width="3%">#</th>
+                            <th class="text-center" width="3%">No.</th>
                             <th>Invoice No.</th>
                             <th>JO No.</th>
                             <th>Customer</th>
