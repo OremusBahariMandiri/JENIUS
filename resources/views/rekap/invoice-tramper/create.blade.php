@@ -333,14 +333,31 @@ $(document).ready(function(){
                     itemRows += `<tr style="background:#fffbeb;"><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td><td style="font-weight:700;color:#b45309;text-align:center;background:#fef3c7;vertical-align:middle;">Tax</td><td style="vertical-align:middle;">${p.name}${p.persen?' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>':''}</td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">USD</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;">${nomIdrCell}</td><td style="vertical-align:middle;">${nomHppCell}</td></tr>`;
                 });
                 // grand total for Items tab
-                var grandTotalHpp = 0;
-                sortedItems.forEach(function(it) { grandTotalHpp += parseFloat((it.hpp_raw||'0')); });
-                res.pajak_items.forEach(function(p) {
-                    grandTotalHpp += parseFloat((p.nominal_hpp||'0').replace(/\./g,'').replace(',','.'));
+                // grand total semua kolom
+                var gtPendIdr = 0, gtPendUsd = 0, gtSell = 0, gtHpp = 0;
+                sortedItems.forEach(function(it) {
+                    gtPendIdr += it.pend_raw || 0;
+                    gtPendUsd += it.pend_usd_raw || 0;
+                    gtSell    += it.sell_raw || 0;
+                    gtHpp     += it.hpp_raw || 0;
                 });
-                var idrLbl = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span>';
-                var grandTotalCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLbl}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;">${grandTotalHpp.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})}</span></div>`;
-                var itemTfoot = `<tfoot><tr style="background:#2c3e50;color:#fff;"><td colspan="6" class="text-end fw-bold" style="font-size:.8rem;padding:.4rem .5rem;">GRAND TOTAL HPP</td><td style="padding:.4rem .5rem;">${grandTotalCell.replace('background:#e9ecef;color:#495057;border:1px solid #ced4da;','background:#059669;color:#fff;border:none;')}</td></tr></tfoot>`;
+                function parseId(s) { return parseFloat((s||'0').replace(/\./g,'').replace(',','.')); }
+                res.pajak_items.forEach(function(p) {
+                    gtSell += parseId(p.nominal_idr);
+                    gtHpp  += parseId(p.nominal_hpp);
+                });
+                function fmt(n) { return n.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+                function gtCell(lbl, val, isDark) {
+                    var bg = isDark ? 'background:#059669;color:#fff;border:none;' : 'background:#e9ecef;color:#495057;border:1px solid #ced4da;';
+                    return `<div style="display:flex;align-items:center;gap:4px;"><span style="${bg}padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">${lbl}</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;color:#fff;">${val}</span></div>`;
+                }
+                var itemTfoot = `<tfoot><tr style="background:#2c3e50;color:#fff;">
+                    <td colspan="3" class="text-end fw-bold" style="font-size:.8rem;padding:.4rem .5rem;">GRAND TOTAL</td>
+                    <td style="padding:.4rem .5rem;">${gtCell('IDR', fmt(gtPendIdr), true)}</td>
+                    <td style="padding:.4rem .5rem;">${gtCell('USD', fmt(gtPendUsd), true)}</td>
+                    <td style="padding:.4rem .5rem;">${gtCell('IDR', fmt(gtSell), true)}</td>
+                    <td style="padding:.4rem .5rem;">${gtCell('IDR', fmt(gtHpp), true)}</td>
+                </tr></tfoot>`;
                 tabs += `<div class="tab-pane fade" id="tabJoItems"><div class="px-3">${kursInfo}<div class="table-responsive" style="max-height:320px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0" style="font-size:.8rem;"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:1;text-align:center;"><tr><th style="width:40px;">No.</th><th style="min-width:100px;">Category</th><th>Item</th><th style="min-width:110px;">Inc. IDR</th><th style="min-width:100px;">Inc. USD</th><th style="min-width:110px;">Sell (IDR)</th><th style="min-width:100px;">HPP (IDR)</th></tr></thead><tbody>${itemRows||'<tr><td colspan="7" class="text-center text-muted py-3">No items</td></tr>'}</tbody>${itemTfoot}</table></div></div></div>`;
 
                 var kasbonRows = '';
