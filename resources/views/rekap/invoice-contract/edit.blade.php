@@ -388,9 +388,7 @@
             <button type="button" class="btn btn-sm btn-danger" id="btnResetAllItems">
                 <i class="fas fa-trash-alt me-1"></i> Reset All Items
             </button>
-            <button type="button" class="btn btn-sm btn-warning" id="btnSyncItems" style="background:#d97706;border-color:#d97706;color:#fff;">
-                <i class="fas fa-sync-alt me-1"></i> Sync from JO
-            </button>
+
         </div>
     </div>
     <div class="card-body p-4">
@@ -1736,30 +1734,7 @@ $(document).ready(function() {
 
     updateKursInfoBox();
     renderTable();
-    // Sync items from JO
-    $('#btnSyncItems').on('click', function() {
-        if (!confirm('Sync items from JO?\nNew items in JO will be added, removed items will be deleted.\nExisting invoice amounts are preserved.')) return;
-        var btn = $(this);
-        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Syncing...');
-        $.ajax({
-            url: '{{ route("invoice-contract.items.sync", $invoice->id_invoice_contract) }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-            success: function(res) {
-                if (res.success) {
-                    alert(res.message);
-                    location.reload();
-                } else {
-                    alert('Error: ' + res.message);
-                    btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i> Sync from JO');
-                }
-            },
-            error: function() {
-                alert('Sync failed. Please try again.');
-                btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i> Sync from JO');
-            }
-        });
-    });
+
 
 });
 </script>

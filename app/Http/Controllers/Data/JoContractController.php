@@ -8,6 +8,7 @@ use App\Models\Data\JoContract;
 use App\Models\Data\JoContractItem;
 use App\Models\Data\JoContractPajak;
 use App\Models\Data\KasbonContractItem;
+use App\Models\Data\KasbonContractPajak;
 use App\Models\Master\Pajak;
 use App\Models\Data\LpjContractItem;
 use App\Models\Master\Contract;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use App\Traits\LogsActivity;
+use App\Models\Data\InvoicePembayaranContract;
+use App\Models\Data\InvoicePembayaranContractItem;
 
 class JoContractController extends Controller
 {
@@ -205,8 +208,8 @@ class JoContractController extends Controller
                 'tgl_jo_cont'         => 'required|date',
                 'title'               => 'required|string|max:255',
                 'note'                => 'nullable|string',
-                'global_tgl_kurs_usd' => 'required|date',
-                'global_kurs_usd'     => 'required|numeric|min:0',
+                'global_tgl_kurs_usd' => 'nullable|date',
+                'global_kurs_usd'     => 'nullable|numeric|min:0',
             ]);
 
             if ($validator->fails()) {
@@ -323,6 +326,32 @@ class JoContractController extends Controller
             $item->load('invoice');
 
             DB::commit();
+
+            // Auto-sync: tambahkan item ke semua invoice contract yang terkait JO ini
+            try {
+                $invoices = InvoicePembayaranContract::where('id_jo_cont', $request->id_jo_cont)->get();
+                foreach ($invoices as $inv) {
+                    $exists = InvoicePembayaranContractItem::where('id_invoice_contract', $inv->id_invoice_contract)
+                        ->where('id_jo_cont_item', $item->id_jo_cont_item)
+                        ->exists();
+                    if (!$exists) {
+                        InvoicePembayaranContractItem::create([
+                            'id_invoice_contract'  => $inv->id_invoice_contract,
+                            'id_jo_cont_item'      => $item->id_jo_cont_item,
+                            'item_type'            => 'regular',
+                            'nominal_invoice'      => 0,
+                            'nominal_invoice_usd'  => 0,
+                            'is_reimbursement'     => false,
+                        ]);
+                    }
+                }
+                Log::info('Invoice items auto-synced for new JO contract item', [
+                    'id_jo_cont_item' => $item->id_jo_cont_item,
+                    'invoice_count'   => $invoices->count(),
+                ]);
+            } catch (\Exception $syncEx) {
+                Log::error('Invoice contract auto-sync failed (non-fatal)', ['error' => $syncEx->getMessage()]);
+            }
 
             Log::info('Item Created Successfully', ['id_jo_cont_item' => $item->id_jo_cont_item]);
 
@@ -487,6 +516,15 @@ class JoContractController extends Controller
 
             // Hapus kasbon item kosong (nilai_kasbon = 0) yang terkait
             KasbonContractItem::where('id_jo_cont_item', (string) $id)->delete();
+
+            // Auto-sync: hapus invoice items yang nominal_invoice = 0 (belum diisi)
+            $deletedInvoiceItems = InvoicePembayaranContractItem::where('id_jo_cont_item', (string) $id)
+                ->where('nominal_invoice', 0)
+                ->delete();
+            Log::info('Invoice items auto-removed for deleted JO contract item', [
+                'id_jo_cont_item'       => $id,
+                'deleted_invoice_items' => $deletedInvoiceItems,
+            ]);
 
             $item->delete();
             DB::commit();
@@ -655,7 +693,7 @@ class JoContractController extends Controller
                 'total_hpp_ops'       => $joContract->items->sum('hpp_ops'),
                 'total_selling_price' => $joContract->items->sum('hargajual_idr'),
                 'total_tax_selling'   => $pajakItems->where('include_selling', 1)->sum('nominal_pajak'),
-                'total_tax_hpp'       => $pajakItems->where('include_hpp', 1)->sum('nominal_pajak'),
+                'total_tax_hpp'       => $pajakItems->where('include_hpp', 1)->sum('nominal_pajak_hpp'),
             ];
 
             if ($request->expectsJson()) {
@@ -1098,17 +1136,21 @@ class JoContractController extends Controller
         ]);
 
         foreach ($kasbonItems as $kasbonItem) {
-            // total_kasbon = hpp_baru - nilai_kasbon
-            $totalKasbon = $newHpp - (float) $kasbonItem->nilai_kasbon;
+            $oldNilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+            // Cap nilai_kasbon ke HPP baru jika HPP turun
+            $newNilaiKasbon = $oldNilaiKasbon > $newHpp ? $newHpp : $oldNilaiKasbon;
+            $totalKasbon    = $newHpp - $newNilaiKasbon;
 
             $kasbonItem->update([
                 'nilai_hpp_cont_item' => $newHpp,
+                'nilai_kasbon'        => $newNilaiKasbon,
                 'total_kasbon'        => $totalKasbon,
             ]);
 
             Log::info('KasbonContractItem updated', [
                 'id_kasbon_cont_item' => $kasbonItem->id_kasbon_cont_item,
                 'nilai_hpp_cont_item' => $newHpp,
+                'nilai_kasbon'        => $newNilaiKasbon,
                 'total_kasbon'        => $totalKasbon,
             ]);
 
@@ -1125,15 +1167,39 @@ class JoContractController extends Controller
             ]);
 
             foreach ($lpjItems as $lpjItem) {
-                // Clamp amount_lpj jika melebihi hpp baru
-                if ((float) $lpjItem->amount_lpj > $newHpp) {
-                    $lpjItem->update(['amount_lpj' => $newHpp]);
+                $currentLpj   = (float) $lpjItem->amount_lpj;
+                // Cap amount_lpj ke nilai_kasbon yang baru (bukan ke newHpp)
+                $cappedAmount = min($currentLpj, $newNilaiKasbon);
+                if ($currentLpj > $cappedAmount) {
+                    $diff = $currentLpj - $cappedAmount;
+                    // Kembalikan selisih ke COA
+                    if ($lpjItem->id_md_chart_of_account && $diff > 0) {
+                        \App\Models\Master\ChartOfAccount::where(
+                            'id_md_chart_of_account', $lpjItem->id_md_chart_of_account
+                        )->increment('current_balance', $diff);
+                    }
+                    $lpjItem->update(['amount_lpj' => $cappedAmount]);
 
                     Log::info('LpjContractItem clamped', [
                         'id_lpj_cont_item' => $lpjItem->id_lpj_cont_item,
-                        'amount_lpj'       => $newHpp,
+                        'old_amount'       => $currentLpj,
+                        'new_amount'       => $cappedAmount,
                     ]);
                 }
+            }
+
+            // 3. Recalculate LPJ header amount untuk semua LPJ yang terhubung ke kasbon item ini
+            $lpjLinks = \App\Models\Data\LpjKasbon::where('id_kasbon_cont', $kasbonItem->id_kasbon_cont)->get();
+            foreach ($lpjLinks as $link) {
+                $lpj = \App\Models\Data\LpjContract::with('kasbons')
+                    ->where('id_lpj_cont', $link->id_lpj_cont)
+                    ->first();
+                if (!$lpj) continue;
+                $kasbonIds = $lpj->kasbons->pluck('id_kasbon_cont');
+                $newAmount = $kasbonIds->isNotEmpty()
+                    ? KasbonContractItem::whereIn('id_kasbon_cont', $kasbonIds)->sum('nilai_kasbon')
+                    : 0;
+                $lpj->update(['amount' => $newAmount]);
             }
         }
 
@@ -1267,6 +1333,9 @@ class JoContractController extends Controller
 
             DB::commit();
 
+            // Sync nominal_pajak to linked KasbonContractPajak rows
+            $this->syncKasbonPajak($record);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Pajak berhasil ditambahkan',
@@ -1318,6 +1387,10 @@ class JoContractController extends Controller
             ]);
 
             DB::commit();
+
+            // Sync nominal_pajak to linked KasbonContractPajak rows
+            $this->syncKasbonPajak($record);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Tax updated successfully',
@@ -1338,11 +1411,35 @@ class JoContractController extends Controller
         }
     }
 
+    public function getPajak($id)
+    {
+        try {
+            $record = JoContractPajak::findOrFail($id);
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id'              => $record->id_jo_cont_pajak,
+                    'id_md_pajak'     => $record->id_md_pajak,
+                    'nama_pajak'      => $record->nama_pajak,
+                    'persentase'      => (float) $record->persentase,
+                    'include_selling' => $record->include_selling ? 1 : 0,
+                    'include_hpp'     => $record->include_hpp ? 1 : 0,
+                    'nominal_pajak'   => (float) $record->nominal_pajak,
+                    'nominal_pajak_hpp' => (float) $record->nominal_pajak_hpp,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
     public function destroyPajak(Request $request, $id)
     {
         DB::beginTransaction();
         try {
             $record = JoContractPajak::findOrFail($id);
+            // Remove linked KasbonContractPajak rows first
+            KasbonContractPajak::where('id_jo_cont_pajak', $record->id_jo_cont_pajak)->delete();
             $record->delete();
             DB::commit();
             return response()->json(['success' => true, 'message' => 'Pajak berhasil dihapus']);
@@ -1356,30 +1453,62 @@ class JoContractController extends Controller
     {
         DB::beginTransaction();
         try {
-            $joContract = JoContract::with('items', 'pajakItems')->findOrFail($joContId);
-            $dasar      = (float) $joContract->items->sum('hargajual_idr');
+            $joContract  = JoContract::with('items', 'pajakItems')->findOrFail($joContId);
+            $dasar       = (float) $joContract->items->sum('hargajual_idr');
+            $dasarHpp    = (float) $joContract->items->sum('hpp_ops');
 
             foreach ($joContract->pajakItems as $p) {
+                $nominalJual = $p->include_selling ? round($dasar    * ($p->persentase / 100), 2) : (float) $p->nominal_pajak;
+                $nominalHpp  = $p->include_hpp     ? round($dasarHpp * ($p->persentase / 100), 2) : (float) $p->nominal_pajak_hpp;
+
                 $p->update([
-                    'dasar_pengenaan' => $dasar,
-                    'nominal_pajak'   => round($dasar * ($p->persentase / 100), 2),
+                    'dasar_pengenaan'     => $dasar,
+                    'dasar_pengenaan_hpp' => $dasarHpp,
+                    'nominal_pajak'       => $nominalJual,
+                    'nominal_pajak_hpp'   => $nominalHpp,
                 ]);
             }
 
             DB::commit();
+
+            // Sync all updated JO pajak rows to linked KasbonContractPajak rows
+            foreach ($joContract->fresh('pajakItems')->pajakItems as $p) {
+                $this->syncKasbonPajak($p);
+            }
+
             return response()->json([
                 'success' => true,
-                'message' => 'Pajak berhasil direcalculate',
+                'message' => 'Tax recalculated successfully',
                 'dasar'   => $dasar,
                 'items'   => $joContract->fresh('pajakItems')->pajakItems->map(fn($p) => [
-                    'id'           => $p->id_jo_cont_pajak,
-                    'nominal_pajak'=> $p->nominal_pajak,
+                    'id'                => $p->id_jo_cont_pajak,
+                    'include_selling'   => $p->include_selling ? 1 : 0,
+                    'include_hpp'       => $p->include_hpp ? 1 : 0,
+                    'nominal_pajak'     => (float) $p->nominal_pajak,
+                    'nominal_pajak_hpp' => (float) $p->nominal_pajak_hpp,
                 ]),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+
+
+    /**
+     * Sync a JoContractPajak record's values to all linked KasbonContractPajak rows.
+     */
+    private function syncKasbonPajak(JoContractPajak $joPajak): void
+    {
+        KasbonContractPajak::where('id_jo_cont_pajak', $joPajak->id_jo_cont_pajak)
+            ->update([
+                'nama_pajak'        => $joPajak->nama_pajak,
+                'persentase'        => $joPajak->persentase,
+                'nominal_pajak'     => $joPajak->nominal_pajak,
+                'nominal_pajak_hpp' => $joPajak->nominal_pajak_hpp,
+                'include_selling'   => $joPajak->include_selling,
+                'include_hpp'       => $joPajak->include_hpp,
+            ]);
     }
 
     public function checkItemRelations($id)
