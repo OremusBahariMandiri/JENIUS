@@ -21,6 +21,7 @@ class KasbonContractPajak extends Model
         'nama_pajak',
         'persentase',
         'nominal_pajak',
+        'nominal_pajak_hpp',
         'include_selling',
         'include_hpp',
         'nilai_kasbon_pajak',
@@ -29,6 +30,7 @@ class KasbonContractPajak extends Model
     protected $casts = [
         'persentase'         => 'decimal:2',
         'nominal_pajak'      => 'decimal:2',
+        'nominal_pajak_hpp'  => 'decimal:2',
         'nilai_kasbon_pajak' => 'decimal:2',
         'include_selling'    => 'boolean',
         'include_hpp'        => 'boolean',

@@ -136,7 +136,7 @@
                                     <td>{{ $account->coa_code ?? '-' }}</td>
                                     <td>{{ $account->number ?? '-' }}</td>
                                     <td class="text-end">{{ number_format($account->opening_balance, 2) }}</td>
-                                    <td class="text-end">{{ number_format($account->opening_balance + $account->current_balance, 2) }}</td>
+                                    <td class="text-end">{{ number_format($account->current_balance, 2) }}</td>
                                     <td>
                                         <div class="d-flex gap-1 justify-content-center">
                                             @if(auth()->check() && (auth()->user()->is_admin || auth()->user()->hasAccess('chart_of_account', 'detail')))
@@ -351,7 +351,12 @@ $(document).ready(function() {
         order: [[1, 'asc']],
         columnDefs: [
             { orderable: false, targets: 0 },
-            { orderable: false, targets: -1 }
+            { orderable: false, targets: -1 },
+            // Prioritas tampil: Action & Current Balance selalu terlihat
+            { responsivePriority: 1, targets: -1 },   // Action (kolom terakhir)
+            { responsivePriority: 2, targets: 10 },   // Current Balance
+            { responsivePriority: 3, targets: 2 },    // No. Account
+            { responsivePriority: 4, targets: 3 },    // Account Name
         ],
         language: {
             search: "Search:",

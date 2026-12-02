@@ -487,16 +487,17 @@ class TrialBalanceController extends Controller
             $balance  = round($totalIn - $totalOut, 2);
 
             $entries->push([
-                'coa_id'          => $coaId,
-                'no_account'      => $coa?->no_account      ?? '-',
-                'account_name'    => $coa?->account_name    ?? $coaId,
-                'parent_code'     => $coa?->parrent         ?? '-',
-                'parent_name'     => $coa?->parentAccount?->nama ?? '-',
-                'cost_type'       => $coa?->parentAccount?->costType?->name ?? '-',
-                'opening_balance' => (float)($coa?->opening_balance ?? 0),
-                'total_in'        => $totalIn,
-                'total_out'       => $totalOut,
-                'balance'         => $balance,
+                'coa_id'           => $coaId,
+                'no_account'       => $coa?->no_account      ?? '-',
+                'account_name'     => $coa?->account_name    ?? $coaId,
+                'parent_code'      => $coa?->parrent         ?? '-',
+                'parent_name'      => $coa?->parentAccount?->nama ?? '-',
+                'cost_type'        => $coa?->parentAccount?->costType?->name ?? '-',
+                'opening_balance'  => (float)($coa?->opening_balance  ?? 0),
+                'current_balance'  => (float)($coa?->current_balance ?? 0),
+                'total_in'         => $totalIn,
+                'total_out'        => $totalOut,
+                'balance'          => $balance,
             ]);
         }
 

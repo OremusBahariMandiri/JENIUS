@@ -103,6 +103,7 @@ class InvoiceController extends Controller
         $validator = Validator::make($request->all(), [
             'invoice_ctg' => 'required|string|max:100',
             'invoice_typ' => 'required|string|max:100',
+            'tarif_dasar' => 'nullable|numeric|min:0',
             'jo_ctg'      => 'required|in:contract,tramper,other,general',
             'note'        => 'nullable|string',
         ], [
@@ -128,6 +129,7 @@ class InvoiceController extends Controller
                 'code'          => strtoupper($request->code),
                 'invoice_ctg'   => $request->invoice_ctg,
                 'invoice_typ'   => $request->invoice_typ,
+                'tarif_dasar'   => $request->tarif_dasar,
                 'jo_ctg'        => $request->jo_ctg,
                 'note'          => $request->note,
             ]);
@@ -213,6 +215,7 @@ class InvoiceController extends Controller
         $validator = Validator::make($request->all(), [
             'invoice_ctg' => 'required|string|max:100',
             'invoice_typ' => 'required|string|max:100',
+            'tarif_dasar' => 'nullable|numeric|min:0',
             'jo_ctg'      => 'required|in:contract,tramper,other,general',
             'note'        => 'nullable|string',
         ], [
@@ -237,6 +240,7 @@ class InvoiceController extends Controller
                 'code'        => strtoupper($request->code),
                 'invoice_ctg' => $request->invoice_ctg,
                 'invoice_typ' => $request->invoice_typ,
+                'tarif_dasar' => $request->tarif_dasar,
                 'jo_ctg'      => $request->jo_ctg,
                 'note'        => $request->note,
             ]);

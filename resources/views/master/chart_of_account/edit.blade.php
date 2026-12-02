@@ -188,19 +188,15 @@
                             <div class="col-lg-6">
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold">Current Balance
-                                        <small class="text-muted fw-normal">(Opening + Transaksi)</small>
                                     </label>
                                     <div class="input-group">
                                         <span class="input-group-text">Rp</span>
                                         <input type="text"
                                                class="form-control bg-light"
-                                               value="{{ number_format($account->opening_balance + $account->current_balance, 2, ',', '.') }}"
+                                               value="{{ number_format($account->current_balance, 2, ',', '.') }}"
                                                readonly>
                                     </div>
-                                    <small class="text-muted">
-                                        Opening: {{ number_format($account->opening_balance, 2, ',', '.') }} &nbsp;|&nbsp;
-                                        Delta: {{ number_format($account->current_balance, 2, ',', '.') }}
-                                    </small>
+
                                 </div>
                             </div>
                         </div>

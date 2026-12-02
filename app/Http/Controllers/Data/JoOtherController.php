@@ -24,6 +24,8 @@ use App\Models\Data\LpjOtherItem;
 use App\Traits\LogsActivity;
 use App\Models\Data\InvoicePembayaranOther;
 use App\Models\Data\InvoicePembayaranOtherItem;
+use App\Models\Data\MutasiPembayaranDetail;
+use App\Models\Data\MutasiPenerimaanDetail;
 
 class JoOtherController extends Controller
 {
@@ -746,21 +748,50 @@ class JoOtherController extends Controller
             $kasbonCount = KasbonOther::where('id_jo_other', $joOther->id_jo_other)->count();
             $lpjCount    = LpjOther::where('id_jo_other', $joOther->id_jo_other)->count();
 
-            if ($kasbonCount > 0 || $lpjCount > 0) {
+            // Cek mutasi pembayaran
+            $mutasiPembayaranCount = MutasiPembayaranDetail::where('id_jo_other', $joOther->id_jo_other)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek mutasi penerimaan
+            $mutasiPenerimaanCount = MutasiPenerimaanDetail::where('id_jo_other', $joOther->id_jo_other)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek invoice pembayaran other
+            $invoiceCount = InvoicePembayaranOther::where('id_jo_other', $joOther->id_jo_other)->count();
+
+            // Cek invoice item yang sudah terisi
+            $joOtherItemIds = $joOther->items()->pluck('id_jo_other_item')->toArray();
+            $invoiceItemCount = count($joOtherItemIds) > 0
+                ? InvoicePembayaranOtherItem::whereIn('id_jo_other_item', $joOtherItemIds)
+                    ->where('nominal_invoice', '>', 0)
+                    ->count()
+                : 0;
+
+            if ($kasbonCount > 0 || $lpjCount > 0 || $mutasiPembayaranCount > 0 || $mutasiPenerimaanCount > 0 || $invoiceCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
 
                 $parts = [];
-                if ($kasbonCount > 0) $parts[] = "{$kasbonCount} Cash Advance record(s)";
-                if ($lpjCount > 0)    $parts[] = "{$lpjCount} LPJ record(s)";
+                if ($kasbonCount > 0)           $parts[] = "{$kasbonCount} Cash Advance record(s)";
+                if ($lpjCount > 0)              $parts[] = "{$lpjCount} LPJ record(s)";
+                if ($mutasiPembayaranCount > 0) $parts[] = "{$mutasiPembayaranCount} Payment Mutation record(s)";
+                if ($mutasiPenerimaanCount > 0) $parts[] = "{$mutasiPenerimaanCount} Receipt Mutation record(s)";
+                if ($invoiceCount > 0)          $parts[] = "{$invoiceCount} Invoice record(s)";
+                if ($invoiceItemCount > 0)      $parts[] = "{$invoiceItemCount} Invoice item(s) with filled data";
 
-                $msg = "Cannot delete: this JO Other is still referenced by "
+                $msg = "Cannot delete: JO Other is still used by "
                     . implode(' and ', $parts)
-                    . ". Please delete the related records first (LPJ Other → Cash Advance Other → JO Other).";
+                    . ". Please remove the related data first.";
 
                 Log::warning('Delete JO Other blocked — has related records', [
-                    'id_jo_other'  => $joOther->id_jo_other,
-                    'kasbon_count' => $kasbonCount,
-                    'lpj_count'    => $lpjCount,
+                    'id_jo_other'           => $joOther->id_jo_other,
+                    'kasbon_count'          => $kasbonCount,
+                    'lpj_count'             => $lpjCount,
+                    'mutasi_bayar_count'    => $mutasiPembayaranCount,
+                    'mutasi_terima_count'   => $mutasiPenerimaanCount,
+                    'invoice_count'         => $invoiceCount,
+                    'invoice_item_count'    => $invoiceItemCount,
                 ]);
                 if ($request->expectsJson()) {
                     return response()->json(['success' => false, 'message' => $msg], 422);
@@ -832,7 +863,7 @@ class JoOtherController extends Controller
                 ->map(function ($joOther) {
                     return [
                         'id' => $joOther->id_jo_other,
-                        'text' => 'JOO-' . $joOther->id_jo_other . ' - ' . $joOther->title,
+                        'text' => $joOther->no_jo_other . ' - ' . $joOther->title,
                         'customer' => $joOther->customer ? $joOther->customer->customer : null,
                         'other' => $joOther->other ? $joOther->other->other : null,
                         'port' => $joOther->port ? $joOther->port->name_port : null,
@@ -1076,9 +1107,10 @@ class JoOtherController extends Controller
                 'success' => true,
                 'message' => 'Item added successfully',
                 'data'    => [
-                    'id'             => $item->id_jo_other_item,
+                    'id'               => $item->id_jo_other_item,
                     'id_jo_other_item' => $item->id_jo_other_item,
-                    'invoice_ctg'    => $request->invoice_ctg,
+                    'id_md_invoice'    => $item->id_md_invoice,
+                    'invoice_ctg'      => $request->invoice_ctg,
                     'invoice_typ'    => $item->invoice?->invoice_typ,
                     'pendapatan_idr' => (float) $item->pendapatan_idr,
                     'pendapatan_usd' => (float) $item->pendapatan_usd,
@@ -1180,9 +1212,10 @@ class JoOtherController extends Controller
                 'success' => true,
                 'message' => 'Item updated successfully',
                 'data'    => [
-                    'id'             => $item->id_jo_other_item,
+                    'id'               => $item->id_jo_other_item,
                     'id_jo_other_item' => $item->id_jo_other_item,
-                    'invoice_ctg'    => $request->invoice_ctg,
+                    'id_md_invoice'    => $item->id_md_invoice,
+                    'invoice_ctg'      => $request->invoice_ctg,
                     'invoice_typ'    => $item->invoice?->invoice_typ,
                     'pendapatan_idr' => (float) $item->pendapatan_idr,
                     'pendapatan_usd' => (float) $item->pendapatan_usd,
@@ -1215,21 +1248,28 @@ class JoOtherController extends Controller
                 ->where('amount_lpj', '>', 0)
                 ->count();
 
-            if ($kasbonCount > 0 || $lpjCount > 0) {
+            // Cek invoice items yang sudah terisi (nominal > 0)
+            $invoiceItemCount = InvoicePembayaranOtherItem::where('id_jo_other_item', (string) $id)
+                ->where('nominal_invoice', '>', 0)
+                ->count();
+
+            if ($kasbonCount > 0 || $lpjCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
 
                 $parts = [];
-                if ($kasbonCount > 0) $parts[] = "{$kasbonCount} Cash Advance item(s)";
-                if ($lpjCount > 0)    $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($kasbonCount > 0)      $parts[] = "{$kasbonCount} Cash Advance item(s)";
+                if ($lpjCount > 0)         $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($invoiceItemCount > 0) $parts[] = "{$invoiceItemCount} Invoice item(s)";
 
                 $msg = "Cannot delete: this item is still referenced by "
                     . implode(' and ', $parts)
                     . ". Please remove the related records first before deleting this item.";
 
                 Log::warning('JO Other Delete Item blocked', [
-                    'id_jo_other_item' => $id,
-                    'kasbon_count'     => $kasbonCount,
-                    'lpj_count'        => $lpjCount,
+                    'id_jo_other_item'   => $id,
+                    'kasbon_count'       => $kasbonCount,
+                    'lpj_count'          => $lpjCount,
+                    'invoice_item_count' => $invoiceItemCount,
                 ]);
 
                 return response()->json(['success' => false, 'message' => $msg], 422);
@@ -1269,7 +1309,22 @@ class JoOtherController extends Controller
     {
         try {
             $items = JoOtherItem::where('id_jo_other', $joOtherId)->with('invoice')->orderBy('created_at')->get();
-            return response()->json(['success' => true, 'data' => $items]);
+            $formattedItems = $items->map(function ($item) {
+                return [
+                    'id'             => $item->id_jo_other_item,
+                    'id_jo_other'    => $item->id_jo_other,
+                    'id_md_invoice'  => $item->id_md_invoice,
+                    'invoice_typ'    => $item->invoice ? $item->invoice->invoice_typ : 'Unknown',
+                    'invoice_ctg'    => $item->invoice ? $item->invoice->invoice_ctg : 'Unknown',
+                    'pendapatan_idr' => $item->pendapatan_idr,
+                    'pendapatan_usd' => $item->pendapatan_usd,
+                    'kurs_usd'       => $item->kurs_usd,
+                    'tgl_kurs_usd'   => $item->tgl_kurs_usd ? \Carbon\Carbon::parse($item->tgl_kurs_usd)->format('Y-m-d\TH:i') : null,
+                    'hpp_ops'        => $item->hpp_ops,
+                    'hargajual_idr'  => $item->hargajual_idr,
+                ];
+            });
+            return response()->json(['success' => true, 'data' => $formattedItems]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }

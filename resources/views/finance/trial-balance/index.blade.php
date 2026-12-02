@@ -179,6 +179,7 @@
                                     <th>Account Name</th>
                                     <th>Parent Account</th>
                                     <th class="text-end">Opening Balance</th>
+                                    <th class="text-end">Current Balance</th>
                                     <th class="text-end text-success">Total IN</th>
                                     <th class="text-end text-danger">Total OUT</th>
                                     <th class="text-end">Balance</th>
@@ -202,6 +203,9 @@
                                         <td class="text-end text-muted">
                                             {{ number_format($e['opening_balance'], 0, ',', '.') }}
                                         </td>
+                                        <td class="text-end text-muted">
+                                            {{ number_format($e['current_balance'], 0, ',', '.') }}
+                                        </td>
                                         <td class="text-end fw-semibold text-success">
                                             {{ number_format($e['total_in'], 0, ',', '.') }}
                                         </td>
@@ -214,7 +218,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="8" class="text-center text-muted py-5">
+                                        <td colspan="9" class="text-center text-muted py-5">
                                             <i class="fas fa-inbox fa-2x mb-2 d-block opacity-50"></i>
                                             No transactions found for this period.
                                         </td>
@@ -225,6 +229,7 @@
                                 <tfoot class="ledger-tfoot">
                                     <tr>
                                         <th colspan="4" class="text-end">TOTAL</th>
+                                        <th class="text-end">—</th>
                                         <th class="text-end">—</th>
                                         <th class="text-end text-success">
                                             {{ number_format($totalIn, 0, ',', '.') }}

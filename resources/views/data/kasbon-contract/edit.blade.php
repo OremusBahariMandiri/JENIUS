@@ -586,6 +586,9 @@
             font-size: .875rem;
             padding: 10px;
         }
+        .jo-modal-currency { display:flex; align-items:center; gap:5px; }
+        .jo-modal-idr-label { background:#e9ecef; color:#495057; border:1px solid #ced4da; padding:.2rem .4rem; font-size:.72rem; border-radius:4px; min-width:36px; text-align:center; font-weight:600; white-space:nowrap; }
+        .jo-modal-idr-value { font-size:.88rem; font-weight:600; color:#2c3e50; flex:1; text-align:right; }
 
         /* Rows added from LPJ — blue tint */
         .table-kasbon tbody tr.row-from-lpj td {
@@ -1123,21 +1126,19 @@
                             <table class="table table-bordered mb-0" style="font-size:.875rem;">
                                 <thead>
                                     <tr>
-                                        <th style="width:5%; text-align:center;">No</th>
-                                        <th>Invoice Type</th>
-                                        <th>Category</th>
-                                        <th style="text-align:right;">HPP Ops (IDR)</th>
-                                        <th style="text-align:right;">Selling Price (IDR)</th>
+                                        <th style="width:42px; text-align:center;">No</th>
+                                        <th style="width:140px; text-align:center;">Category</th>
+                                        <th style="text-align:center;">Item</th>
+                                        <th style="width:170px; text-align:center;">Selling Price (IDR)</th>
+                                        <th style="width:160px; text-align:center;">HPP Ops (IDR)</th>
                                     </tr>
                                 </thead>
                                 <tbody id="joItemsModalBody"></tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colspan="3" style="text-align:right; font-weight:700;">GRAND TOTAL</td>
-                                        <td style="text-align:right; font-weight:700; color:#059669; font-family:monospace;"
-                                            id="joItemsTotalHpp"></td>
-                                        <td style="text-align:right; font-weight:700; font-family:monospace;"
-                                            id="joItemsTotalSell"></td>
+                                        <td colspan="3" style="text-align:center; font-weight:700;">GRAND TOTAL</td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalSell"></span></div></td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalHpp"></span></div></td>
                                     </tr>
                                 </tfoot>
                             </table>
@@ -2158,37 +2159,54 @@
         // ══════════════════════════════════════════════════════════
         // JO ITEMS MODAL
         // ══════════════════════════════════════════════════════════
-        function renderJoItemsModal(items) {
+    function renderJoItemsModal(items) {
             $('#joItemsModalLoading').hide();
-            if (!items || !items.length) {
-                $('#joItemsModalEmpty').show();
-                return;
-            }
-            let rows = '',
-                totalHpp = 0,
-                totalSell = 0;
-            items.forEach(function(item, idx) {
-                const hpp = parseFloat(item.hpp_ops || 0),
-                    sell = parseFloat(item.hargajual_idr || 0);
-                totalHpp += hpp;
-                totalSell += sell;
-                rows += `
-                    <tr>
-                        <td style="text-align:center;">${idx + 1}</td>
-                        <td style="font-weight:600;">${item.invoice_typ || item.id_jo_cont_item}</td>
-                        <td>
-                            <span style="background:#d1fae5; color:#065f46; padding:3px 10px;
-                                border-radius:20px; font-size:.78rem; font-weight:600;">
-                                ${item.invoice_ctg || '—'}
-                            </span>
-                        </td>
-                        <td style="text-align:right; font-family:monospace;">${formatNumber(hpp)}</td>
-                        <td style="text-align:right; font-family:monospace;">${formatNumber(sell)}</td>
+            if (!items || !items.length) { $('#joItemsModalEmpty').show(); return; }
+
+            // Group by category, Tax always last
+            const groups = {}, order = [];
+            items.forEach(function(item) {
+                const isTax = item.item_type === 'tax';
+                const cat   = isTax ? 'Tax' : (item.invoice_ctg || 'Uncategorized');
+                if (!groups[cat]) { groups[cat] = []; if (cat !== 'Tax') order.unshift(cat); else order.push(cat); }
+                groups[cat].push(item);
+            });
+            const tIdx = order.indexOf('Tax');
+            if (tIdx > -1 && tIdx < order.length - 1) { order.splice(tIdx, 1); order.push('Tax'); }
+
+            let rows = '', totalHpp = 0, totalSell = 0, rowNo = 1;
+            items.forEach(i => { totalHpp += parseFloat(i.hpp_ops||0); totalSell += parseFloat(i.hargajual_idr||0); });
+
+            order.forEach(function(category) {
+                const catItems  = groups[category];
+                const rowspan   = catItems.length;
+                const isTaxCat  = category === 'Tax';
+                catItems.forEach(function(item, catIndex) {
+                    const isTax  = item.item_type === 'tax';
+                    const hpp    = parseFloat(item.hpp_ops || 0);
+                    const sell   = parseFloat(item.hargajual_idr || 0);
+                    const rowStyle    = isTax ? 'background:#fffbeb;' : '';
+                    const catCellStyle = isTaxCat
+                        ? 'font-weight:700;color:#1a1a1a;background:#fef3c7;vertical-align:middle;text-align:center;'
+                        : 'font-weight:700;color:#1a1a1a;vertical-align:middle;text-align:center;';
+                    const categoryCell = catIndex === 0
+                        ? `<td rowspan="${rowspan}" style="${catCellStyle}">${category}</td>` : '';
+                    const sellDisp = `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(sell)}</span></div>`;
+                    const hppDisp  = (isTax && hpp === 0)
+                        ? '<span class="text-muted" style="display:block;text-align:center;">—</span>'
+                        : `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(hpp)}</span></div>`;
+                    rows += `<tr style="${rowStyle}">
+                        <td style="text-align:center;vertical-align:middle;">${rowNo++}</td>
+                        ${categoryCell}
+                        <td style="vertical-align:middle;color:#1a1a1a;">${item.invoice_typ || item.id_jo_cont_item || '—'}</td>
+                        <td style="vertical-align:middle;">${sellDisp}</td>
+                        <td style="vertical-align:middle;">${hppDisp}</td>
                     </tr>`;
+                });
             });
             $('#joItemsModalBody').html(rows);
-            $('#joItemsTotalHpp').text(formatNumber(totalHpp));
             $('#joItemsTotalSell').text(formatNumber(totalSell));
+            $('#joItemsTotalHpp').text(formatNumber(totalHpp));
             $('#joItemsModalCount').text(items.length + ' item' + (items.length !== 1 ? 's' : '') + ' found');
             $('#joItemsModalContent').show();
         }
@@ -2352,24 +2370,20 @@
                 $('#joItemsModalEmpty').hide();
                 $('#joItemsModal').modal('show');
 
-                if (joItemsCache.length > 0) {
-                    renderJoItemsModal(joItemsCache);
-                } else {
-                    $.ajax({
-                        url: '{{ route('kasbon-contract.jo-items.get') }}',
-                        method: 'GET',
-                        data: {
-                            id_jo_cont: id
-                        },
-                        success: function(r) {
-                            joItemsCache = r.success ? r.data : [];
-                            renderJoItemsModal(joItemsCache);
-                        },
-                        error: function() {
-                            renderJoItemsModal([]);
-                        }
-                    });
-                }
+                // Always fetch fresh — so tax add/remove/edit is reflected immediately
+                joItemsCache = [];
+                $.ajax({
+                    url: '{{ route('kasbon-contract.jo-items.get') }}',
+                    method: 'GET',
+                    data: { id_jo_cont: id },
+                    success: function(r) {
+                        joItemsCache = r.success ? r.data : [];
+                        renderJoItemsModal(joItemsCache);
+                    },
+                    error: function() {
+                        renderJoItemsModal([]);
+                    }
+                });
             });
 
             // ── Rupiah input setup ──

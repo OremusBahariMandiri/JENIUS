@@ -1112,7 +1112,7 @@
                     </div>
                     @endif
 
-                    @if (auth()->check() && (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('customer') || auth()->user()->hasAccessToMenu('contract') || auth()->user()->hasAccessToMenu('area') || auth()->user()->hasAccessToMenu('item') || auth()->user()->hasAccessToMenu('vessel') || auth()->user()->hasAccessToMenu('port') || auth()->user()->hasAccessToMenu('other') || auth()->user()->hasAccessToMenu('departemen') || auth()->user()->hasAccessToMenu('branch') || auth()->user()->hasAccessToMenu('release_to') || auth()->user()->hasAccessToMenu('cost_type') || auth()->user()->hasAccessToMenu('pajak') || auth()->user()->hasAccessToMenu('parent_coa') || auth()->user()->hasAccessToMenu('chart_of_account')))
+                    @if (auth()->check() && (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('customer') || auth()->user()->hasAccessToMenu('contract') || auth()->user()->hasAccessToMenu('area') || auth()->user()->hasAccessToMenu('item') || auth()->user()->hasAccessToMenu('vessel') || auth()->user()->hasAccessToMenu('port') || auth()->user()->hasAccessToMenu('other') || auth()->user()->hasAccessToMenu('departemen') || auth()->user()->hasAccessToMenu('branch') || auth()->user()->hasAccessToMenu('release_to') || auth()->user()->hasAccessToMenu('cost_type') || auth()->user()->hasAccessToMenu('pajak') || auth()->user()->hasAccessToMenu('parent_coa') || auth()->user()->hasAccessToMenu('chart_of_account') || auth()->user()->hasAccessToMenu('epda')))
                     <div class="submenu-item has-nested-submenu">
                         <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dataMaster">
                             <i class="fas fa-database"></i>
@@ -1175,6 +1175,14 @@
                                 <a class="nav-link {{ request()->routeIs('cost-type.*') ? 'active' : '' }}" href="{{ route('cost-type.index') }}"><i class="fas fa-tags"></i><span>Cost Type</span></a>
                             </div>
                             @endif
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('epda'))
+                            <div class="nested-submenu-item">
+                                <a class="nav-link {{ request()->routeIs('port-epda.*') ? 'active' : '' }}" href="{{ route('port-epda.index') }}"><i class="fas fa-file-invoice-dollar"></i><span>Port & Tarif EPDA</span></a>
+                            </div>
+                            <div class="nested-submenu-item">
+                                <a class="nav-link {{ request()->routeIs('epda-formula.*') ? 'active' : '' }}" href="{{ route('epda-formula.index') }}"><i class="fas fa-calculator"></i><span>Formula Template EPDA</span></a>
+                            </div>
+                            @endif
                             @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('pajak'))
                             <div class="nested-submenu-item">
                                 <a class="nav-link {{ request()->routeIs('pajak.*') ? 'active' : '' }}" href="{{ route('pajak.index') }}"><i class="fas fa-percent"></i><span>Tax</span></a>
@@ -1207,7 +1215,8 @@
                 $opsGroupActive = request()->routeIs('jo-contract.*') || request()->routeIs('jo-tramper.*') || request()->routeIs('jo-other.*')
                     || request()->routeIs('kasbon-contract.*') || request()->routeIs('kasbon-tramper.*') || request()->routeIs('kasbon-other.*') || request()->routeIs('kasbon-gen.*')
                     || request()->routeIs('lpj-contract.*') || request()->routeIs('lpj-tramper.*') || request()->routeIs('lpj-other.*') || request()->routeIs('lpj-gen.*')
-                    || request()->routeIs('tracking-*');
+                    || request()->routeIs('tracking-*')
+                    || request()->routeIs('epda.*');
             @endphp
             <div class="nav-item has-submenu" data-tooltip="Operations">
                 <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="groupOperations">
@@ -1216,6 +1225,15 @@
                     <i class="fas fa-chevron-down submenu-indicator"></i>
                 </a>
                 <div class="sidebar-submenu {{ $opsGroupActive ? 'show' : '' }}" id="groupOperations">
+
+                    @if (auth()->check() && (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('epda')))
+                    <div class="submenu-item">
+                        <a class="nav-link {{ request()->routeIs('epda.*') ? 'active' : '' }}" href="{{ route('epda.index') }}">
+                            <i class="fas fa-file-invoice-dollar"></i>
+                            <span>EPDA</span>
+                        </a>
+                    </div>
+                    @endif
 
                     @if (auth()->check() && (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('jo_contract') || auth()->user()->hasAccessToMenu('jo_tramper') || auth()->user()->hasAccessToMenu('jo_other')))
                     <div class="submenu-item has-nested-submenu">

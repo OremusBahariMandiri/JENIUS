@@ -193,6 +193,24 @@
                                 </div>
                             </div>
 
+
+                            <!-- Horsepower -->
+                            <div class="col-lg-6">
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Horsepower (HP)</label>
+                                    <input type="number" step="0.01" min="0"
+                                           name="hp"
+                                           class="form-control @error('hp') is-invalid @enderror"
+                                           value="{{ old('hp', $vessel->hp) }}"
+                                           placeholder="cth: 3000">
+                                    @error('hp')
+                                    <div class="invalid-feedback">
+                                        <i class="fas fa-exclamation-circle me-1"></i>{{ $message }}
+                                    </div>
+                                    @enderror
+                                    <small class="text-muted">Digunakan untuk perhitungan Tugs Surcharge di EPDA</small>
+                                </div>
+                            </div>
                             <!-- Flag -->
                             <div class="col-lg-6">
                                 <div class="mb-3">

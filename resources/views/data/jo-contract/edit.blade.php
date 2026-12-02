@@ -789,7 +789,18 @@
                     <div class="card shadow mb-4" id="itemsCard">
                         <div class="card-header text-black" style="background-color: #d1fae5">
                             <div class="d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0"><i class="fas fa-list me-2"></i>JO Contract Items</h6>
+                                <div class="d-flex align-items-center gap-2">
+                                    <h6 class="mb-0"><i class="fas fa-list me-2"></i>JO Contract Items</h6>
+                                    <button type="button" id="btnCopyItems" class="btn btn-sm fw-semibold"
+                                        style="background:#0ea5e9;color:#fff;border:none;border-radius:7px;padding:5px 14px;font-size:.82rem;">
+                                        <i class="fas fa-copy me-1"></i>Copy from Other JO
+                                    </button>
+                                    <button type="button" id="btnEditAllItems" class="btn btn-sm fw-semibold"
+                                        style="background:#f59e0b;color:#fff;border:none;border-radius:7px;padding:5px 14px;font-size:.82rem;">
+                                        <i class="fas fa-table me-1"></i>Edit All Items
+                                    </button>
+
+                                </div>
                                 <!-- KURS SECTION -->
                                 <div class="kurs-section d-flex gap-3 align-items-center mb-0"
                                     style="padding: 10px 15px;">
@@ -804,6 +815,11 @@
                                             class="form-control form-control-sm" style="min-width: 130px;">
                                         <input type="hidden" name="global_kurs_usd" id="global_kurs_usd"
                                             value="">
+                                    </div>
+                                    <div class="align-self-end">
+                                        <button type="button" id="btnSyncKurs" class="btn btn-warning btn-sm fw-semibold" style="white-space:nowrap;">
+                                            <i class="fas fa-sync-alt me-1"></i>Sync Kurs
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -1011,6 +1027,9 @@
                                         @endphp
                                         <tr class="tax-row"
                                             data-tax-id="{{ $pi->id_jo_cont_pajak }}"
+                                            data-pajak-id="{{ $pi->id_md_pajak }}"
+                                            data-nama-pajak="{{ addslashes($pi->nama_pajak) }}"
+                                            data-persentase="{{ $pi->persentase }}"
                                             data-raw="{{ $pi->nominal_pajak }}"
                                             data-raw-hpp="{{ $pi->nominal_pajak_hpp }}"
                                             data-include-selling="{{ $pi->include_selling ? 1 : 0 }}"
@@ -1060,8 +1079,7 @@
                                                 @endif
                                             </td>
                                             <td class="text-center">
-                                                <button type="button" class="btn btn-primary btn-sm btn-edit-row"
-                                                    onclick="editTax('{{ $pi->id_jo_cont_pajak }}', '{{ $pi->id_md_pajak }}', '{{ addslashes($pi->nama_pajak) }}', {{ $pi->include_selling ? 1 : 0 }}, {{ $pi->include_hpp ? 1 : 0 }}, {{ $pi->persentase }}, {{ $pi->nominal_pajak }}, {{ $pi->nominal_pajak_hpp }})" title="Edit Tax">
+                                                <button type="button" class="btn btn-primary btn-sm btn-edit-row btn-edit-tax-row" title="Edit Tax">
                                                     <i class="fas fa-edit"></i>
                                                 </button>
                                                 <button type="button" class="btn btn-danger btn-sm btn-remove-row"
@@ -1255,40 +1273,61 @@
             });
         }
 
-        // ── GLOBAL: editTax — must be global for onclick to reach it ──
-        function editTax(taxId, pajakId, namaP, incSell, incHpp, persentase, nominalJual, nominalHpp) {
-            $('#editingTaxId').val(taxId);
-            // Store persentase in hidden input so recalcPreview can always read it
-            var persen = parseFloat(persentase) || 0;
-            $('#editingTaxPersentase').val(persen);
-            if ($('#selectTax').find('option[value="' + pajakId + '"]').length === 0) {
-                var $opt = new Option(namaP, pajakId, true, true);
-                $('#selectTax').append($opt);
-            }
-            $('#selectTax').val(pajakId).trigger('change');
-            setTimeout(function() {
-                $('#taxIncludeSelling').prop('checked', incSell == 1);
-                $('#taxIncludeHpp').prop('checked', incHpp == 1);
-                // Directly use stored nominal values — no recalculation needed
-                if (incSell == 1) {
-                    $('#wrapTaxAmountSelling').css('display', 'flex');
-                    $('#taxAmount').val((typeof formatNumber === 'function') ? formatNumber(parseFloat(nominalJual) || 0) : (parseFloat(nominalJual) || 0));
-                } else {
-                    $('#wrapTaxAmountSelling').hide();
-                    $('#taxAmount').val('');
-                }
-                if (incHpp == 1) {
-                    $('#wrapTaxAmountHpp').css('display', 'flex');
-                    $('#taxAmountHpp').val((typeof formatNumber === 'function') ? formatNumber(parseFloat(nominalHpp) || 0) : (parseFloat(nominalHpp) || 0));
-                } else {
-                    $('#wrapTaxAmountHpp').hide();
-                    $('#taxAmountHpp').val('');
-                }
-            }, 50);
-            $('#addTaxBtn').removeClass('btn-warning').addClass('btn-success')
-                .html('<i class="fas fa-save me-1"></i>Update Tax');
+        // ── GLOBAL: editTax — fetch fresh data from server ──
+        function editTax(taxId) {
+            $('#addTaxBtn').prop('disabled', true)
+                .html('<i class="fas fa-spinner fa-spin me-1"></i>Loading...');
             $('#cancelEditTaxBtn').show();
-            $('html, body').animate({ scrollTop: $('#selectTax').offset().top - 150 }, 300);
+
+            $.get('/jo-contract/pajak/get/' + taxId, function(res) {
+                if (!res.success) {
+                    Swal.fire({ icon: 'error', title: 'Failed', text: res.message || 'Could not load tax data.' });
+                    $('#addTaxBtn').prop('disabled', false)
+                        .removeClass('btn-success').addClass('btn-warning')
+                        .html('<i class="fas fa-plus me-1"></i>Add Tax to Table');
+                    $('#cancelEditTaxBtn').hide();
+                    return;
+                }
+                var d = res.data;
+                $('#editingTaxId').val(taxId);
+                $('#editingTaxPersentase').val(d.persentase);
+
+                if ($('#selectTax').find('option[value="' + d.id_md_pajak + '"]').length === 0) {
+                    var $opt = new Option(d.nama_pajak, d.id_md_pajak, true, true);
+                    $('#selectTax').append($opt);
+                }
+                $('#selectTax').val(d.id_md_pajak).trigger('change');
+
+                setTimeout(function() {
+                    $('#taxIncludeSelling').prop('checked', d.include_selling == 1);
+                    $('#taxIncludeHpp').prop('checked', d.include_hpp == 1);
+                    if (d.include_selling == 1) {
+                        $('#wrapTaxAmountSelling').css('display', 'flex');
+                        $('#taxAmount').val((typeof formatNumber === 'function') ? formatNumber(d.nominal_pajak) : d.nominal_pajak);
+                    } else {
+                        $('#wrapTaxAmountSelling').hide();
+                        $('#taxAmount').val('');
+                    }
+                    if (d.include_hpp == 1) {
+                        $('#wrapTaxAmountHpp').css('display', 'flex');
+                        $('#taxAmountHpp').val((typeof formatNumber === 'function') ? formatNumber(d.nominal_pajak_hpp) : d.nominal_pajak_hpp);
+                    } else {
+                        $('#wrapTaxAmountHpp').hide();
+                        $('#taxAmountHpp').val('');
+                    }
+                }, 50);
+
+                $('#addTaxBtn').prop('disabled', false)
+                    .removeClass('btn-warning').addClass('btn-success')
+                    .html('<i class="fas fa-save me-1"></i>Update Tax');
+                $('html, body').animate({ scrollTop: $('#selectTax').offset().top - 150 }, 300);
+            }).fail(function() {
+                Swal.fire({ icon: 'error', title: 'Failed', text: 'Could not load tax data.' });
+                $('#addTaxBtn').prop('disabled', false)
+                    .removeClass('btn-success').addClass('btn-warning')
+                    .html('<i class="fas fa-plus me-1"></i>Add Tax to Table');
+                $('#cancelEditTaxBtn').hide();
+            });
         }
 
         // ========================================
@@ -1803,6 +1842,8 @@
                     tgl_jo_cont: tglJo,
                     title: title,
                     note: $('#note').val(),
+                    global_tgl_kurs_usd: $('#global_tgl_kurs_usd').val(),
+                    global_kurs_usd: $('#global_kurs_usd').val(),
                     _token: $('meta[name="csrf-token"]').attr('content')
                 },
                 success: function(r) {
@@ -1848,7 +1889,7 @@
             }
 
             if (pendapatanUSD > 0 && (!inputKursDate || inputKursRate <= 0)) {
-                showFloatingAlert('error', 'Kurs rate dan date wajib diisi untuk item USD');
+                showFloatingAlert('error', 'Kurs rate and date are required for USD items');
                 $('#global_kurs_usd_display').focus();
                 return;
             }
@@ -1912,15 +1953,15 @@
                             <div class="modal-header"
                                  style="background:linear-gradient(135deg,#fbbf24,#f59e0b); border-radius:12px 12px 0 0; border:none;">
                                 <h5 class="modal-title text-white fw-bold">
-                                    <i class="fas fa-exclamation-triangle me-2"></i>Perbedaan Kurs Terdeteksi
+                                    <i class="fas fa-exclamation-triangle me-2"></i>Exchange Rate Mismatch Detected
                                 </h5>
                             </div>
                             <div class="modal-body p-4">
-                                <p class="mb-3">Item ini memiliki kurs yang <strong>berbeda</strong> dengan item USD lain di tabel:</p>
+                                <p class="mb-3">This item has a <strong>different</strong> exchange rate from other USD items in the table:</p>
                                 <div class="d-flex gap-3 mb-3">
                                     <div class="flex-fill text-center p-3 rounded"
                                          style="background:#fee2e2; border:1px solid #fca5a5;">
-                                        <div style="font-size:0.75rem; color:#991b1b; font-weight:600; margin-bottom:4px;">KURS ITEM LAIN</div>
+                                        <div style="font-size:0.75rem; color:#991b1b; font-weight:600; margin-bottom:4px;">OTHER ITEMS RATE</div>
                                         <div style="font-size:1.1rem; font-weight:700; color:#dc2626;">IDR ${oldFormatted}</div>
                                     </div>
                                     <div class="d-flex align-items-center">
@@ -1928,22 +1969,22 @@
                                     </div>
                                     <div class="flex-fill text-center p-3 rounded"
                                          style="background:#d1fae5; border:1px solid #6ee7b7;">
-                                        <div style="font-size:0.75rem; color:#065f46; font-weight:600; margin-bottom:4px;">KURS ITEM INI</div>
+                                        <div style="font-size:0.75rem; color:#065f46; font-weight:600; margin-bottom:4px;">THIS ITEM RATE</div>
                                         <div style="font-size:1.1rem; font-weight:700; color:#059669;">IDR ${newFormatted}</div>
                                     </div>
                                 </div>
                                 <div class="alert alert-warning py-2 mb-0" style="font-size:0.875rem;">
                                     <i class="fas fa-info-circle me-1"></i>
-                                    Jika <strong>Ya, update semua</strong> — kurs seluruh item USD akan diubah ke
-                                    <strong>IDR ${newFormatted}</strong> dan harga jual dihitung ulang.
+                                    If <strong>Yes, update all</strong> — all USD items' exchange rate will be changed to
+                                    <strong>IDR ${newFormatted}</strong> and selling prices will be recalculated.
                                 </div>
                             </div>
                             <div class="modal-footer border-0 pt-0 px-4 pb-4 gap-2">
                                 <button type="button" class="btn btn-outline-secondary flex-fill" id="btnKursReject">
-                                    <i class="fas fa-times me-1"></i>Tidak, pakai kurs lama
+                                    <i class="fas fa-times me-1"></i>No, keep old rate
                                 </button>
                                 <button type="button" class="btn btn-warning flex-fill fw-bold" id="btnKursConfirm">
-                                    <i class="fas fa-check me-1"></i>Ya, update semua
+                                    <i class="fas fa-check me-1"></i>Yes, update all
                                 </button>
                             </div>
                         </div>
@@ -2020,6 +2061,31 @@
 
                         if (syncAllKurs) {
                             syncAllOtherUsdItems(newItemId, kursRate, kursDate);
+                        } else {
+                            // Recalc tax after adding item (no kurs sync needed)
+                            $.ajax({
+                                url: `/jo-contract/pajak/recalc/${currentJoContractId}`,
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+                            }).then(function(res) {
+                                if (!res || !res.success || !res.items) return;
+                                res.items.forEach(function(p) {
+                                    const $row = $(`#taxTableBody tr.tax-row[data-tax-id="${p.id}"]`);
+                                    if (!$row.length) return;
+                                    if (p.include_selling) {
+                                        $row.find('.tax-selling').html(
+                                            '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak) + '</span></div>'
+                                        );
+                                    }
+                                    if (p.include_hpp) {
+                                        $row.find('.tax-hpp').html(
+                                            '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak_hpp) + '</span></div>'
+                                        );
+                                    }
+                                    $row.attr('data-raw', p.nominal_pajak).attr('data-raw-hpp', p.nominal_pajak_hpp);
+                                });
+                                updateGrandTotal();
+                            });
                         }
                     } else {
                         showFloatingAlert('error', 'Failed to add item');
@@ -2071,10 +2137,36 @@
 
             Promise.all(promises)
                 .then(() => {
-                    showFloatingAlert('success', 'Kurs semua item berhasil disamakan!');
                     updateGrandTotal();
+                    return $.ajax({
+                        url: `/jo-contract/pajak/recalc/${currentJoContractId}`,
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+                    });
                 })
-                .catch(() => showFloatingAlert('error', 'Gagal update kurs beberapa item'));
+                .then(res => {
+                    if (res && res.success && res.items) {
+                        res.items.forEach(function(p) {
+                            const $row = $(`#taxTableBody tr.tax-row[data-tax-id="${p.id}"]`);
+                            if ($row.length) {
+                                if (p.include_selling) {
+                                    $row.find('.tax-selling').html(
+                                        '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak) + '</span></div>'
+                                    );
+                                }
+                                if (p.include_hpp) {
+                                    $row.find('.tax-hpp').html(
+                                        '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak_hpp) + '</span></div>'
+                                    );
+                                }
+                                $row.attr('data-raw', p.nominal_pajak).attr('data-raw-hpp', p.nominal_pajak_hpp);
+                            }
+                        });
+                        updateGrandTotal();
+                    }
+                    showFloatingAlert('success', 'Exchange rate & taxes updated for all items!');
+                })
+                .catch(() => showFloatingAlert('error', 'Failed to update exchange rate for some items'));
         }
 
         function syncKursDisplayField(kursRate, kursDate) {
@@ -2086,6 +2178,45 @@
                 $('#global_tgl_kurs_usd').val(kursDate);
             }
         }
+
+        // ========================================
+        // SYNC KURS BUTTON
+        // ========================================
+        $('#btnSyncKurs').on('click', function() {
+            const newKurs = parseRupiah($('#global_kurs_usd_display').val()) || 0;
+            const newDate = $('#global_tgl_kurs_usd').val() || null;
+
+            if (!newKurs) {
+                Swal.fire({ icon: 'warning', title: 'Kurs Empty', text: 'Please fill in the Kurs Rate first.', confirmButtonColor: '#6c757d' });
+                return;
+            }
+
+            // Check if there are USD items
+            const usdItems = [];
+            $('#itemsTableBody tr.item-row').each(function() {
+                const usdVal = parseFloat($(this).data('pendapatan-usd')) || 0;
+                if (usdVal > 0) usdItems.push($(this).data('item-id'));
+            });
+
+            if (!usdItems.length) {
+                Swal.fire({ icon: 'info', title: 'No USD Items', text: 'There are no items with USD revenue to sync.', confirmButtonColor: '#6c757d' });
+                return;
+            }
+
+            Swal.fire({
+                title: 'Sync Exchange Rate?',
+                html: `All USD items will be updated to <strong>IDR ${formatNumber(newKurs)}</strong> and selling prices will be recalculated.`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#f0a500',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fas fa-sync-alt me-1"></i>Yes, Sync All',
+                cancelButtonText: 'Cancel'
+            }).then(function(result) {
+                if (!result.isConfirmed) return;
+                syncAllOtherUsdItems(null, newKurs, newDate);
+            });
+        });
 
         // ========================================
         // INSERT ROW WITH CATEGORY GROUPING
@@ -2131,7 +2262,9 @@
                 newRow = `
                     <tr class="${rowClass}"
                         data-item-id="${itemId}"
+                        data-invoice-id="${data.id_md_invoice || ''}"
                         data-category="${category}"
+                        data-item-text="${itemText}"
                         data-pendapatan-usd="${pendapatanUsd}"
                         data-kurs-usd="${kursRate}"
                         data-origin-lpj="${isFromLpj ? '1' : ''}">
@@ -2150,7 +2283,9 @@
                 newRow = `
                     <tr class="${rowClass}"
                         data-item-id="${itemId}"
+                        data-invoice-id="${data.id_md_invoice || ''}"
                         data-category="${category}"
+                        data-item-text="${itemText}"
                         data-pendapatan-usd="${pendapatanUsd}"
                         data-kurs-usd="${kursRate}"
                         data-origin-lpj="${isFromLpj ? '1' : ''}">
@@ -2309,6 +2444,33 @@
                         }
 
                         updateGrandTotal();
+
+                        // Recalc tax based on updated item values
+                        $.ajax({
+                            url: `/jo-contract/pajak/recalc/${currentJoContractId}`,
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+                        }).then(function(res) {
+                            if (res && res.success && res.items) {
+                                res.items.forEach(function(p) {
+                                    const $row = $(`#taxTableBody tr.tax-row[data-tax-id="${p.id}"]`);
+                                    if ($row.length) {
+                                        if (p.include_selling) {
+                                            $row.find('.tax-selling').html(
+                                                '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak) + '</span></div>'
+                                            );
+                                        }
+                                        if (p.include_hpp) {
+                                            $row.find('.tax-hpp').html(
+                                                '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak_hpp) + '</span></div>'
+                                            );
+                                        }
+                                    }
+                                });
+                                updateGrandTotal();
+                            }
+                        });
+
                         clearItemForm();
 
                         $('html, body').animate({
@@ -2447,22 +2609,22 @@
                 <div class="modal-content" style="border-radius:12px;border:none;box-shadow:0 10px 40px rgba(0,0,0,0.15);">
                     <div class="modal-header" style="background:linear-gradient(135deg,#ef4444,#dc2626);border-radius:12px 12px 0 0;border:none;">
                         <h5 class="modal-title text-white fw-bold">
-                            <i class="fas fa-trash-alt me-2"></i>Konfirmasi Hapus Item
+                            <i class="fas fa-trash-alt me-2"></i>Confirm Delete Item
                         </h5>
                     </div>
                     <div class="modal-body p-4">
-                        <p class="mb-2">Anda akan menghapus item:</p>
+                        <p class="mb-2">You are about to delete this item:</p>
                         <div class="p-3 rounded mb-3" style="background:#fee2e2;border:1px solid #fca5a5;">
                             <strong style="color:#dc2626;">${itemText}</strong>
                         </div>
-                        <p class="mb-0 text-muted">Item ini tidak memiliki relasi di Kasbon atau LPJ. Penghapusan aman dilakukan.</p>
+                        <p class="mb-0 text-muted">This item has no related Kasbon or LPJ records. Safe to delete.</p>
                     </div>
                     <div class="modal-footer border-0 px-4 pb-4 gap-2">
                         <button type="button" class="btn btn-outline-secondary flex-fill" data-bs-dismiss="modal">
-                            <i class="fas fa-times me-1"></i>Batal
+                            <i class="fas fa-times me-1"></i>Cancel
                         </button>
                         <button type="button" class="btn btn-danger flex-fill fw-bold" id="btnConfirmSimpleDelete">
-                            <i class="fas fa-trash me-1"></i>Ya, Hapus
+                            <i class="fas fa-trash me-1"></i>Yes, Delete
                         </button>
                     </div>
                 </div>
@@ -2495,11 +2657,11 @@
                 <div class="modal-content" style="border-radius:12px;border:none;box-shadow:0 10px 40px rgba(0,0,0,0.15);">
                     <div class="modal-header" style="background:linear-gradient(135deg,#f59e0b,#d97706);border-radius:12px 12px 0 0;border:none;">
                         <h5 class="modal-title text-white fw-bold">
-                            <i class="fas fa-exclamation-triangle me-2"></i>Peringatan — Item Memiliki Relasi
+                            <i class="fas fa-exclamation-triangle me-2"></i>Warning — Item Has Related Records
                         </h5>
                     </div>
                     <div class="modal-body p-4">
-                        <p class="mb-2">Anda akan menghapus item:</p>
+                        <p class="mb-2">You are about to delete this item:</p>
                         <div class="p-3 rounded mb-3" style="background:#fef3c7;border:1px solid #fcd34d;">
                             <strong style="color:#92400e;">${itemText}</strong>
                         </div>
@@ -2507,29 +2669,29 @@
                         <div class="alert alert-warning d-flex gap-2 align-items-start mb-3" style="border-radius:8px;">
                             <i class="fas fa-link mt-1" style="flex-shrink:0;"></i>
                             <div>
-                                <strong>Item ini masih digunakan di:</strong><br>
+                                <strong>This item is still used in:</strong><br>
                                 ${relInfo.join('<br>')}
                             </div>
                         </div>
 
                         <div class="p-3 rounded" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;">
                             <p class="mb-1 fw-bold" style="color:#991b1b;">
-                                <i class="fas fa-trash-alt me-1"></i>Jika Anda memilih <em>"Hapus + Hapus Relasi"</em>:
+                                <i class="fas fa-trash-alt me-1"></i>If you choose <em>&quot;Delete + Remove Relations&quot;</em>:
                             </p>
                             <ul class="mb-0 ps-3" style="color:#7f1d1d;font-size:0.9rem;">
-                                ${kasbonCount > 0 ? `<li>${kasbonCount} item Kasbon terkait akan ikut dihapus</li>` : ''}
-                                ${lpjCount > 0    ? `<li>${lpjCount} item LPJ terkait akan ikut dihapus</li>` : ''}
-                                <li>Tindakan ini <strong>tidak dapat dibatalkan</strong></li>
+                                ${kasbonCount > 0 ? `<li>${kasbonCount} related Kasbon item(s) will also be deleted</li>` : ''}
+                                ${lpjCount > 0    ? `<li>${lpjCount} related LPJ item(s) will also be deleted</li>` : ''}
+                                <li>This action <strong>cannot be undone</strong></li>
                             </ul>
                         </div>
                     </div>
                     <div class="modal-footer border-0 px-4 pb-4 gap-2 flex-wrap">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" style="min-width:120px;">
-                            <i class="fas fa-times me-1"></i>Batal
+                            <i class="fas fa-times me-1"></i>Cancel
                         </button>
                         <button type="button" class="btn fw-bold" id="btnConfirmCascadeDelete"
                                 style="background:linear-gradient(135deg,#ef4444,#dc2626);color:white;min-width:200px;">
-                            <i class="fas fa-trash-alt me-1"></i>Hapus + Hapus Relasi
+                            <i class="fas fa-trash-alt me-1"></i>Delete + Remove Relations
                         </button>
                     </div>
                 </div>
@@ -2786,12 +2948,24 @@
                 totalSelling += parseRupiah($(this).find('td').eq(5 + off).find('.value-cell').text());
                 totalHPP     += parseRupiah($(this).find('td').eq(6 + off).find('.value-cell').text());
             });
-            // Add tax nominals based on include_selling / include_hpp flags
+            // Simpan subtotal item sebelum tax untuk perhitungan live tax
+            const itemSell = totalSelling;
+            const itemHpp  = totalHPP;
+            // Hitung ulang tax secara realtime dari persentase x subtotal item saat ini
             $('#taxTableBody tr.tax-row').each(function() {
-                const rawSell = parseFloat($(this).data('raw'))     || 0;
-                const rawHpp  = parseFloat($(this).data('raw-hpp')) || 0;
-                if ($(this).data('include-selling') == 1) totalSelling += rawSell;
-                if ($(this).data('include-hpp')     == 1) totalHPP     += rawHpp;
+                const incSell  = parseInt($(this).attr('data-include-selling')) || 0;
+                const incHpp   = parseInt($(this).attr('data-include-hpp'))     || 0;
+                const pct      = parseFloat($(this).attr('data-persentase'))    || 0;
+                const liveSell = incSell ? (itemSell * pct / 100) : 0;
+                const liveHpp  = incHpp  ? (itemHpp  * pct / 100) : 0;
+                // Update atribut agar tetap sinkron
+                $(this).attr('data-raw',     liveSell);
+                $(this).attr('data-raw-hpp', liveHpp);
+                // Update tampilan sel tax di tabel secara realtime
+                if (incSell) $(this).find('.tax-selling').html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(liveSell) + '</span></div>');
+                if (incHpp)  $(this).find('.tax-hpp').html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(liveHpp) + '</span></div>');
+                totalSelling += liveSell;
+                totalHPP     += liveHpp;
             });
             $('#footerTotalIDR').text(formatNumber(totalIDR));
             $('#footerTotalUSD').text(formatNumber(totalUSD));
@@ -2980,7 +3154,8 @@
                                 $('#taxIncludeSelling').prop('checked', true);
                                 $('#taxIncludeHpp').prop('checked', false);
                                 syncAmountVisibility();
-                                btn.removeClass('btn-success').addClass('btn-warning')
+                                btn.prop('disabled', false)
+                                   .removeClass('btn-success').addClass('btn-warning')
                                    .html('<i class="fas fa-plus me-1"></i>Add Tax to Table');
                                 $('#cancelEditTaxBtn').hide();
                                 showFloatingAlert('success', 'Tax updated successfully!');
@@ -3051,9 +3226,16 @@
                 $('#taxIncludeSelling').prop('checked', true);
                 $('#taxIncludeHpp').prop('checked', false);
                 syncAmountVisibility();
-                $('#addTaxBtn').removeClass('btn-success').addClass('btn-warning')
+                $('#addTaxBtn').prop('disabled', false)
+                    .removeClass('btn-success').addClass('btn-warning')
                     .html('<i class="fas fa-plus me-1"></i>Add Tax to Table');
                 $(this).hide();
+            });
+
+            // Event delegation — always fetch fresh data from server
+            $('#taxTableBody').on('click', '.btn-edit-tax-row', function() {
+                const taxId = $(this).closest('tr.tax-row').data('tax-id');
+                editTax(taxId);
             });
 
             function appendTaxRow(d, rowNum) {
@@ -3070,6 +3252,9 @@
                 const incHpp  = d.include_hpp     ? 1 : 0;
                 const $tr = $('<tr class="tax-row"></tr>')
                     .attr('data-tax-id',         taxId)
+                    .attr('data-pajak-id',        pajakId)
+                    .attr('data-nama-pajak',      nama)
+                    .attr('data-persentase',      parseFloat(d.persentase) || 0)
                     .attr('data-raw',             d.nominal_pajak)
                     .attr('data-raw-hpp',         d.nominal_pajak_hpp)
                     .attr('data-include-selling', incSell)
@@ -3081,11 +3266,7 @@
                 $tr.append('<td><div class="currency-group-cell"><span class="currency-label-cell">USD</span><span class="value-cell">0,00</span></div></td>');
                 $tr.append('<td class="tax-selling">' + sellingVal + '</td>');
                 $tr.append('<td class="tax-hpp">' + hppVal + '</td>');
-                const persen   = parseFloat(d.persentase) || 0;
-                const nomJual  = parseFloat(d.nominal_pajak) || 0;
-                const nomHpp   = parseFloat(d.nominal_pajak_hpp) || 0;
-                const $editBtn = $('<button type="button" class="btn btn-primary btn-sm btn-edit-row me-1" title="Edit Tax"><i class="fas fa-edit"></i></button>')
-                    .on('click', function() { editTax(taxId, pajakId, nama, incSell, incHpp, persen, nomJual, nomHpp); });
+                const $editBtn = $('<button type="button" class="btn btn-primary btn-sm btn-edit-row btn-edit-tax-row me-1" title="Edit Tax"><i class="fas fa-edit"></i></button>');
                 const $delBtn  = $('<button type="button" class="btn btn-danger btn-sm btn-remove-row" title="Remove Tax"><i class="fas fa-trash-alt"></i></button>')
                     .on('click', function() { deleteTax(this, taxId); });
                 $tr.append($('<td class="text-center"></td>').append($editBtn).append($delBtn));
@@ -3098,4 +3279,668 @@
 
 
     </script>
+
+
+{{-- ============================================================ --}}
+{{-- COPY ITEMS FROM OTHER JO MODAL --}}
+{{-- ============================================================ --}}
+<div class="modal fade" id="copyItemsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius:14px;border:none;box-shadow:0 15px 50px rgba(0,0,0,0.18);">
+            <div class="modal-header text-black" style="background-color:#d1fae5;border-radius:14px 14px 0 0;border-bottom:1px solid #a7f3d0;">
+                <h5 class="modal-title fw-bold" style="color:#065f46;">
+                    <i class="fas fa-copy me-2"></i>Copy Items from Other JO Contract
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                {{-- STEP 1: Select JO --}}
+                <div id="copyStep1" class="p-4">
+                    <p class="text-muted mb-3" style="font-size:.88rem;">
+                        <i class="fas fa-info-circle me-1 text-info"></i>
+                        Select a JO Contract to copy items from.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Search JO Contract</label>
+                        <input type="text" id="copyJoSearch" class="form-control" placeholder="Type JO number or title to filter...">
+                    </div>
+                    <div id="copyJoList" style="max-height:380px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:10px;">
+                        <div class="text-center py-5 text-muted">
+                            <i class="fas fa-spinner fa-spin me-2"></i>Loading JO list...
+                        </div>
+                    </div>
+                </div>
+                {{-- STEP 2: Select Items --}}
+                <div id="copyStep2" class="p-4" style="display:none;">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <button type="button" id="copyBackBtn" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>Back
+                        </button>
+                        <div>
+                            <div class="fw-bold" id="copySelectedJoTitle" style="font-size:.95rem;"></div>
+                            <div class="text-muted" style="font-size:.8rem;" id="copySelectedJoSub"></div>
+                        </div>
+                    </div>
+                    {{-- Field copy options --}}
+                    <div class="p-3 mb-3 rounded" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+                        <div class="fw-semibold mb-2" style="font-size:.85rem;color:#166534;">
+                            <i class="fas fa-sliders-h me-1"></i>Fields to copy (checked = will be copied, unchecked = set to 0):
+                        </div>
+                        <div class="d-flex flex-wrap gap-4">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="copyOptIncome" checked>
+                                <label class="form-check-label fw-semibold" for="copyOptIncome" style="font-size:.85rem;">
+                                    Income <span class="text-muted" style="font-weight:400;">(auto-detect IDR / USD)</span>
+                                </label>
+                            </div>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="copyOptHpp" checked>
+                                <label class="form-check-label fw-semibold" for="copyOptHpp" style="font-size:.85rem;">HPP (Ops Costs)</label>
+                            </div>
+                        </div>
+                    </div>
+                    {{-- Select all --}}
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="copySelectAll">
+                            <label class="form-check-label fw-semibold" for="copySelectAll" style="font-size:.85rem;">Select All Items</label>
+                        </div>
+                        <span class="text-muted" id="copyItemCountLabel" style="font-size:.8rem;"></span>
+                    </div>
+                    {{-- Items table --}}
+                    <div id="copyKursInfo" style="display:none;" class="mb-2 px-1"></div>
+                    <div style="max-height:340px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:10px;">
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead>
+                                <tr>
+                                    <th style="width:4%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;" class="text-center">No</th>
+                                    <th style="width:4%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;" class="text-center"><i class="fas fa-check-square"></i></th>
+                                    <th style="width:16%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Category</th>
+                                    <th style="width:22%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Item</th>
+                                    <th style="width:16%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Income IDR</th>
+                                    <th style="width:13%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Income USD</th>
+                                    <th style="width:11%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Kurs</th>
+                                    <th style="width:14%;background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">HPP</th>
+                                </tr>
+                            </thead>
+                            <tbody id="copyItemsTableBody">
+                                <tr><td colspan="8" class="text-center py-3 text-muted">
+                                    <i class="fas fa-spinner fa-spin me-1"></i> Loading items...
+                                </td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top:1px solid #f1f5f9;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="copyConfirmBtn" class="btn fw-semibold" style="display:none;background:#059669;color:#fff;border:none;border-radius:8px;padding:8px 22px;">
+                    <i class="fas fa-download me-1"></i><span id="copyConfirmBtnText">Copy Selected Items</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var copyJoList = [];
+    var copySelectedJo = null;
+    var copyItems = [];
+
+    $('#btnCopyItems').on('click', function () {
+        showCopyStep(1);
+        $('#copyItemsModal').modal('show');
+        loadCopyJoList();
+    });
+
+    function loadCopyJoList() {
+        $('#copyJoList').html('<div class="text-center py-5 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading JO list...</div>');
+        $.get('/jo-contract/for-select', function (res) {
+            if (!res.success) { $('#copyJoList').html('<div class="text-center py-4 text-danger">Failed to load</div>'); return; }
+            copyJoList = res.data.filter(function(jo){ return jo.id != currentJoContractId; });
+            renderCopyJoList(copyJoList);
+        }).fail(function(){ $('#copyJoList').html('<div class="text-center py-4 text-danger">Failed to load JO list</div>'); });
+    }
+
+    function renderCopyJoList(list) {
+        if (!list.length) { $('#copyJoList').html('<div class="text-center py-5 text-muted">No other JO Contracts found.</div>'); return; }
+        var html = '<div class="list-group list-group-flush">';
+        list.forEach(function(jo){
+            var sub = [jo.contract, jo.area].filter(Boolean).join(' · ');
+            html += '<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 px-4 copy-jo-btn"'
+                + ' data-jo-id="' + jo.id + '" data-jo-text="' + escCopy(jo.text) + '" data-jo-sub="' + escCopy(sub) + '">'
+                + '<div>'
+                + '<div class="fw-semibold" style="font-size:.9rem;">' + escCopy(jo.text) + '</div>'
+                + (sub ? '<div class="text-muted" style="font-size:.78rem;">' + escCopy(sub) + '</div>' : '')
+                + '</div>'
+                + '<i class="fas fa-chevron-right text-muted"></i>'
+                + '</button>';
+        });
+        html += '</div>';
+        $('#copyJoList').html(html);
+    }
+
+    $('#copyJoSearch').on('input', function(){
+        var q = $(this).val().toLowerCase();
+        renderCopyJoList(copyJoList.filter(function(jo){
+            return jo.text.toLowerCase().includes(q)
+                || (jo.contract && jo.contract.toLowerCase().includes(q))
+                || (jo.area && jo.area.toLowerCase().includes(q));
+        }));
+    });
+
+    $(document).on('click', '.copy-jo-btn', function(){
+        copySelectedJo = { id: $(this).data('jo-id'), text: $(this).data('jo-text'), sub: $(this).data('jo-sub') };
+        $('#copySelectedJoTitle').text(copySelectedJo.text);
+        $('#copySelectedJoSub').text(copySelectedJo.sub || '');
+        showCopyStep(2);
+        loadCopyItems(copySelectedJo.id);
+    });
+
+    $('#copyBackBtn').on('click', function(){ showCopyStep(1); });
+
+    function loadCopyItems(joId) {
+        $('#copyItemsTableBody').html('<tr><td colspan="8" class="text-center py-3 text-muted"><i class="fas fa-spinner fa-spin me-1"></i> Loading...</td></tr>');
+        $('#copyConfirmBtn').hide();
+        $.get('/jo-contract/' + joId + '/items', function(res){
+            if (!res.success){ $('#copyItemsTableBody').html('<tr><td colspan="8" class="text-center py-3 text-danger">Failed to load items</td></tr>'); return; }
+            copyItems = res.data;
+            renderCopyItemsTable(copyItems);
+            $('#copyItemCountLabel').text(copyItems.length + ' item(s) available');
+            $('#copySelectAll').prop('checked', false);
+            updateCopyConfirmBtn();
+        }).fail(function(){ $('#copyItemsTableBody').html('<tr><td colspan="8" class="text-center py-3 text-danger">Failed to load items</td></tr>'); });
+    }
+
+    function renderCopyItemsTable(items) {
+        if (!items.length) {
+            $('#copyItemsTableBody').html('<tr><td colspan="8" class="text-center py-3 text-muted">This JO has no items.</td></tr>');
+            $('#copyKursInfo').hide();
+            return;
+        }
+
+        // Detect kurs info from first USD item (all items in one JO share the same kurs)
+        var kursItem = items.find(function(it){ return parseFloat(it.kurs_usd) > 0; });
+        if (kursItem) {
+            var kursDateStr = '';
+            if (kursItem.tgl_kurs_usd) {
+                // Format: YYYY-MM-DDTHH:mm → "DD MMM YYYY"
+                var d = new Date(kursItem.tgl_kurs_usd);
+                var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                kursDateStr = d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+            }
+            $('#copyKursInfo').html(
+                '<div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded" style="background:#fefce8;border:1px solid #fde68a;font-size:.82rem;">'
+                + '<i class="fas fa-exchange-alt" style="color:#d97706;"></i>'
+                + '<span style="color:#92400e;"><strong>Exchange Rate:</strong> IDR ' + formatNumber(kursItem.kurs_usd)
+                + (kursDateStr ? ' &nbsp;·&nbsp; <strong>Date:</strong> ' + kursDateStr : '')
+                + '</span>'
+                + '</div>'
+            ).show();
+        } else {
+            $('#copyKursInfo').hide();
+        }
+
+        // Group by category for rowspan
+        var grouped = {};
+        var order = [];
+        items.forEach(function(item, idx) {
+            item._idx = idx;
+            if (!grouped[item.invoice_ctg]) {
+                grouped[item.invoice_ctg] = [];
+                order.push(item.invoice_ctg);
+            }
+            grouped[item.invoice_ctg].push(item);
+        });
+
+        var html = '';
+        var rowNum = 1;
+        order.forEach(function(cat) {
+            var catItems = grouped[cat];
+            catItems.forEach(function(item, ci) {
+                // detect income type: USD if pendapatan_usd > 0, else IDR
+                var isUsd = parseFloat(item.pendapatan_usd) > 0;
+                var incomeIDR = parseFloat(item.pendapatan_idr) || 0;
+                var incomeUSD = parseFloat(item.pendapatan_usd) || 0;
+                var kursVal   = parseFloat(item.kurs_usd) || 0;
+
+                var incomeIDRHtml = '<div class="currency-group-cell">'
+                    + '<span class="currency-label-cell">IDR</span>'
+                    + '<span class="value-cell' + (isUsd ? '" style="color:#9ca3af;"' : '"') + '>'
+                    + (isUsd ? '0,00' : formatNumber(incomeIDR)) + '</span></div>';
+                var incomeUSDHtml = '<div class="currency-group-cell">'
+                    + '<span class="currency-label-cell">USD</span>'
+                    + '<span class="value-cell' + (!isUsd ? '" style="color:#9ca3af;"' : '"') + '>'
+                    + (isUsd ? formatNumber(incomeUSD) : '0,00') + '</span></div>';
+                var kursHtml = '<div class="currency-group-cell">'
+                    + '<span class="currency-label-cell">IDR</span>'
+                    + '<span class="value-cell' + (!isUsd || !kursVal ? '" style="color:#9ca3af;"' : '"') + '>'
+                    + (isUsd && kursVal > 0 ? formatNumber(kursVal) : '0,00') + '</span></div>';
+
+                var categoryCell = '';
+                if (ci === 0) {
+                    categoryCell = '<td class="align-middle" style="font-size:.82rem;font-weight:600;" rowspan="' + catItems.length + '">' + escCopy(cat) + '</td>';
+                }
+
+                html += '<tr>'
+                    + '<td class="text-center align-middle" style="font-size:.82rem;">' + rowNum + '</td>'
+                    + '<td class="text-center align-middle"><input type="checkbox" class="form-check-input copy-item-chk" data-item-idx="' + item._idx + '"></td>'
+                    + categoryCell
+                    + '<td class="align-middle fw-semibold" style="font-size:.82rem;">' + escCopy(item.invoice_typ) + '</td>'
+                    + '<td class="align-middle" style="font-size:.82rem;">' + incomeIDRHtml + '</td>'
+                    + '<td class="align-middle" style="font-size:.82rem;">' + incomeUSDHtml + '</td>'
+                    + '<td class="align-middle" style="font-size:.82rem;">' + kursHtml + '</td>'
+                    + '<td class="align-middle" style="font-size:.82rem;"><div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(parseFloat(item.hpp_ops)||0) + '</span></div></td>'
+                    + '</tr>';
+                rowNum++;
+            });
+        });
+        $('#copyItemsTableBody').html(html);
+    }
+
+    $('#copySelectAll').on('change', function(){
+        $('.copy-item-chk').prop('checked', $(this).is(':checked'));
+        updateCopyConfirmBtn();
+    });
+
+    $(document).on('change', '.copy-item-chk', function(){
+        var all = $('.copy-item-chk').length, checked = $('.copy-item-chk:checked').length;
+        $('#copySelectAll').prop('checked', all===checked).prop('indeterminate', checked>0 && checked<all);
+        updateCopyConfirmBtn();
+    });
+
+    function updateCopyConfirmBtn(){
+        var n = $('.copy-item-chk:checked').length;
+        if (n > 0){ $('#copyConfirmBtnText').text('Copy ' + n + ' Item(s)'); $('#copyConfirmBtn').show(); }
+        else { $('#copyConfirmBtn').hide(); }
+    }
+
+    $('#copyConfirmBtn').on('click', function(){
+        var idxs = [];
+        $('.copy-item-chk:checked').each(function(){ idxs.push(parseInt($(this).data('item-idx'))); });
+        if (!idxs.length) return;
+
+        var copyIncome = $('#copyOptIncome').is(':checked');
+        var copyHpp    = $('#copyOptHpp').is(':checked');
+        var items      = idxs.map(function(i){ return copyItems[i]; });
+
+        $('#copyItemsModal').modal('hide');
+        showFloatingAlert('saving', 'Copying ' + items.length + ' item(s)...');
+
+        var chain = Promise.resolve(), ok = 0, fail = 0;
+        items.forEach(function(item){
+            chain = chain.then(function(){
+                // Detect income type per item
+                var isUsd = parseFloat(item.pendapatan_usd) > 0;
+                return $.ajax({
+                    url: '/jo-contract/item/store',
+                    method: 'POST',
+                    data: {
+                        id_jo_cont:    currentJoContractId,
+                        id_md_invoice: item.id_md_invoice,
+                        invoice_ctg:   item.invoice_ctg,
+                        pendapatan_idr: (copyIncome && !isUsd) ? item.pendapatan_idr : 0,
+                        pendapatan_usd: (copyIncome && isUsd)  ? item.pendapatan_usd : 0,
+                        kurs_usd:       (copyIncome && isUsd)  ? item.kurs_usd       : 0,
+                        tgl_kurs_usd:   (copyIncome && isUsd)  ? item.tgl_kurs_usd   : null,
+                        hpp_ops:        copyHpp ? item.hpp_ops : 0,
+                        note: '',
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function(res){
+                        if (res.success){
+                            ok++;
+                            var newId = res.data.id_jo_cont_item || res.data.id;
+                            $('.no-items-row').remove();
+                            insertRowWithCategoryGrouping(newId, item.invoice_ctg, item.invoice_typ, res.data, item.kurs_usd, false);
+                        } else { fail++; }
+                    },
+                    error: function(){ fail++; }
+                });
+            });
+        });
+        chain.then(function(){
+            updateGrandTotal();
+            syncLpjNote();
+            if (fail===0) showFloatingAlert('success', ok + ' item(s) copied successfully!');
+            else showFloatingAlert('error', ok + ' copied, ' + fail + ' failed.');
+        });
+    });
+
+    function showCopyStep(step){
+        if (step===1){ $('#copyStep1').show(); $('#copyStep2').hide(); $('#copyConfirmBtn').hide(); $('#copyJoSearch').val(''); }
+        else { $('#copyStep1').hide(); $('#copyStep2').show(); }
+    }
+
+    function escCopy(str){ if(!str) return ''; return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+})();
+</script>
+
+
+{{-- ============================================================ --}}
+{{-- EDIT ALL ITEMS MODAL --}}
+{{-- ============================================================ --}}
+<div class="modal fade" id="editAllModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl" style="max-width:1100px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
+            <div class="modal-header border-0" style="background-color:#d1fae5;padding:1rem 1.5rem;">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" style="color:#065f46;"><i class="fas fa-table me-2"></i>Edit All Items</h5>
+                    <div style="font-size:.8rem;color:#059669;margin-top:2px;">Edit nominal for all items at once</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 pt-3">
+                <div id="editAllBody"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success fw-bold px-4" id="btnSaveAllItems"><i class="fas fa-save me-1"></i>Save All</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var editAllRows = []; // [{itemId, invoiceId, category, itemText, idr, usd, hpp, kurs}]
+
+    $('#btnEditAllItems').on('click', function () {
+        if (!$('#itemsTableBody .item-row').length) {
+            showFloatingAlert('error', 'No items to edit.');
+            return;
+        }
+        openEditAllModal();
+    });
+
+    function openEditAllModal() {
+        editAllRows = [];
+        var rowNum = 0;
+
+        // Kumpulkan semua data dulu untuk hitung rowspan category
+        $('#itemsTableBody .item-row').each(function () {
+            var $row = $(this);
+            var itemId   = $row.data('item-id');
+            var invoiceId = $row.data('invoice-id');
+            var category = $row.data('category') || '';
+            var itemText = $row.data('item-text') || '';
+            var kursVal  = parseFloat($row.data('kurs-usd')) || 0;
+
+            var hasCategoryCell = $row.find('.category-cell').length > 0;
+            var offset = hasCategoryCell ? 0 : -1;
+            var idrVal = parseRupiah($row.find('td').eq(3 + offset).find('.value-cell').text().trim()) || 0;
+            var usdVal = parseRupiah($row.find('td').eq(4 + offset).find('.value-cell').text().trim()) || 0;
+            var hppVal = parseRupiah($row.find('td').eq(6 + offset).find('.value-cell').text().trim()) || 0;
+
+            var sellVal = idrVal > 0 ? idrVal : (usdVal > 0 && kursVal > 0 ? usdVal * kursVal : 0);
+            editAllRows.push({ itemId: itemId, invoiceId: invoiceId, category: category, itemText: itemText, idr: idrVal, usd: usdVal, hpp: hppVal, kurs: kursVal, sell: sellVal });
+        });
+
+        // Hitung rowspan per category
+        var categorySpans = {};
+        editAllRows.forEach(function(r) {
+            categorySpans[r.category] = (categorySpans[r.category] || 0) + 1;
+        });
+        var categoryRendered = {};
+
+        var tbody = '';
+        editAllRows.forEach(function(r) {
+            var isUsd      = r.usd > 0;
+            var idrDisabled = isUsd ? 'readonly style="background:#f3f4f6;color:#9ca3af;text-align:right;"' : 'style="text-align:right;"';
+            var usdDisabled = !isUsd ? 'readonly style="background:#f3f4f6;color:#9ca3af;text-align:right;"' : 'style="text-align:right;"';
+
+            tbody += '<tr>';
+
+            // Category cell — hanya render sekali per category (rowspan)
+            if (!categoryRendered[r.category]) {
+                var span = categorySpans[r.category];
+                tbody += '<td rowspan="' + span + '" class="category-cell" style="vertical-align:middle;font-size:.78rem;color:#6b7280;text-align:center;background:#f8f9fa;font-weight:600;">' + r.category + '</td>';
+                categoryRendered[r.category] = true;
+            }
+
+            tbody += '<td style="vertical-align:middle;font-size:.82rem;">' + r.itemText + '</td>';
+            tbody += '<td style="vertical-align:middle;min-width:150px;">';
+            tbody += '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span>';
+            tbody += '<input type="text" class="form-control form-control-sm edit-all-idr" data-idx="' + rowNum + '" ' + idrDisabled + ' value="' + (r.idr > 0 ? formatNumber(r.idr) : '') + '" placeholder="0,00" autocomplete="off">';
+            tbody += '</div></td>';
+            tbody += '<td style="vertical-align:middle;min-width:150px;">';
+            tbody += '<div class="currency-group-cell"><span class="currency-label-cell">USD</span>';
+            tbody += '<input type="text" class="form-control form-control-sm edit-all-usd" data-idx="' + rowNum + '" ' + usdDisabled + ' value="' + (r.usd > 0 ? formatNumber(r.usd) : '') + '" placeholder="0,00" autocomplete="off">';
+            tbody += '</div></td>';
+            tbody += '<td style="vertical-align:middle;min-width:150px;">';
+            tbody += '<div class="currency-group-cell"><span class="currency-label-cell">IDR</span>';
+            tbody += '<input type="text" class="form-control form-control-sm edit-all-hpp" data-idx="' + rowNum + '" data-sell="' + r.sell + '" style="text-align:right;" value="' + (r.hpp > 0 ? formatNumber(r.hpp) : '') + '" placeholder="0,00" autocomplete="off">';
+            tbody += '</div></td>';
+            tbody += '</tr>';
+            rowNum++;
+        });
+
+        var tableHtml = '<div class="table-responsive" style="max-height:60vh;overflow-y:auto;">';
+        tableHtml += '<table class="table table-sm table-bordered mb-0 align-middle" style="font-size:.82rem;">';
+        tableHtml += '<thead><tr>';
+        tableHtml += '<th style="background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;min-width:90px;">Category</th>';
+        tableHtml += '<th style="background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;">Item</th>';
+        tableHtml += '<th style="background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;min-width:150px;">Income IDR</th>';
+        tableHtml += '<th style="background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;min-width:150px;">Income USD</th>';
+        tableHtml += '<th style="background-color:#2c3e50;color:#fff;font-weight:600;position:sticky;top:0;z-index:1;min-width:150px;">HPP</th>';
+        tableHtml += '</tr></thead>';
+        tableHtml += '<tbody>' + tbody + '</tbody></table></div>';
+
+        $('#editAllBody').html(tableHtml);
+
+        // Auto-format rupiah saat mengetik (sama seperti setupRupiahInput)
+        $('#editAllBody').on('input', '.edit-all-idr,.edit-all-usd,.edit-all-hpp', function(){
+            var cursorPos    = this.selectionStart;
+            var beforeCursor = this.value.substring(0, cursorPos);
+            var formatted    = formatRupiah(this.value);
+            this.value       = formatted;
+
+            // Pertahankan posisi cursor
+            if (!beforeCursor.includes(',')) {
+                var digitsBeforeCursor = beforeCursor.replace(/\D/g, '').length;
+                var newPos = 0, digitCount = 0;
+                for (var i = 0; i < this.value.length; i++) {
+                    if (/\d/.test(this.value[i])) {
+                        digitCount++;
+                        if (digitCount === digitsBeforeCursor) { newPos = i + 1; break; }
+                    }
+                }
+                this.setSelectionRange(newPos, newPos);
+            } else {
+                var commaPos     = this.value.indexOf(',');
+                var decimalDigits = (beforeCursor.split(',')[1] || '').length;
+                var newPos       = commaPos + 1 + Math.min(decimalDigits, 2);
+                this.setSelectionRange(newPos, newPos);
+            }
+
+            // IDR/USD mutual exclusion
+            var cls = $(this).hasClass('edit-all-idr') ? 'idr' : ($(this).hasClass('edit-all-usd') ? 'usd' : null);
+            if (cls) {
+                var idx  = $(this).data('idx');
+                var val  = parseRupiah(this.value);
+                if (cls === 'idr') {
+                    var $usd = $('#editAllBody .edit-all-usd[data-idx="' + idx + '"]');
+                    if (val > 0) { $usd.val('').prop('readonly', true).css({'background':'#f3f4f6','color':'#9ca3af'}); }
+                    else         { $usd.prop('readonly', false).css({'background':'','color':''}); }
+                } else {
+                    var $idr = $('#editAllBody .edit-all-idr[data-idx="' + idx + '"]');
+                    if (val > 0) { $idr.val('').prop('readonly', true).css({'background':'#f3f4f6','color':'#9ca3af'}); }
+                    else         { $idr.prop('readonly', false).css({'background':'','color':''}); }
+                }
+                // Update data-sell pada input HPP agar validasi memakai sell terbaru
+                var kursRow = editAllRows[idx] ? editAllRows[idx].kurs : 0;
+                var idrNow  = parseRupiah($('#editAllBody .edit-all-idr[data-idx="' + idx + '"]').val()) || 0;
+                var usdNow  = parseRupiah($('#editAllBody .edit-all-usd[data-idx="' + idx + '"]').val()) || 0;
+                var newSell = idrNow > 0 ? idrNow : (usdNow > 0 && kursRow > 0 ? usdNow * kursRow : 0);
+                $('#editAllBody .edit-all-hpp[data-idx="' + idx + '"]').data('sell', newSell).attr('data-sell', newSell);
+                // Re-trigger HPP validation
+                $('#editAllBody .edit-all-hpp[data-idx="' + idx + '"]').trigger('input');
+            }
+        });
+
+        // Validasi realtime HPP vs Sell Price di Edit All
+        $('#editAllBody').on('input', '.edit-all-hpp', function(){
+            var $inp    = $(this);
+            var idx     = $inp.data('idx');
+            var hppVal  = parseRupiah($inp.val()) || 0;
+            var sellVal = parseFloat($inp.data('sell')) || 0;
+            var idrNow  = parseRupiah($('#editAllBody .edit-all-idr[data-idx="' + idx + '"]').val()) || 0;
+            var usdNow  = parseRupiah($('#editAllBody .edit-all-usd[data-idx="' + idx + '"]').val()) || 0;
+            var kursNow = editAllRows[idx] ? editAllRows[idx].kurs : 0;
+            if (idrNow > 0) sellVal = idrNow;
+            else if (usdNow > 0 && kursNow > 0) sellVal = usdNow * kursNow;
+
+            var $warn = $inp.closest('td').find('.hpp-warn-edit-all');
+            if (sellVal > 0 && hppVal > sellVal) {
+                $inp.css({'border-color':'#dc3545','box-shadow':'0 0 0 0.2rem rgba(220,53,69,0.25)'});
+                if (!$warn.length) {
+                    $inp.closest('td').append('<small class="hpp-warn-edit-all d-block mt-1" style="color:#dc3545;font-weight:600;font-size:.75rem;"><i class="fas fa-exclamation-triangle me-1"></i>HPP must not exceed Sell Price</small>');
+                }
+            } else {
+                $inp.css({'border-color':'','box-shadow':''});
+                $warn.remove();
+            }
+        });
+
+        // Blur: pastikan selalu ada 2 angka di belakang koma
+        $('#editAllBody').on('blur', '.edit-all-idr,.edit-all-usd,.edit-all-hpp', function(){
+            if (this.value) {
+                if (!this.value.includes(',')) {
+                    this.value = this.value + ',00';
+                } else {
+                    var parts = this.value.split(',');
+                    if (parts[1] !== undefined) {
+                        if (parts[1].length === 0)      this.value = parts[0] + ',00';
+                        else if (parts[1].length < 2)   this.value = parts[0] + ',' + parts[1].padEnd(2, '0');
+                    }
+                }
+            }
+        });
+
+        $('#editAllModal').modal('show');
+    }
+
+    $('#btnSaveAllItems').on('click', function () {
+        var rows = [];
+        var hasError = false;
+
+        editAllRows.forEach(function (r, idx) {
+            var idrVal = parseRupiah($('#editAllBody .edit-all-idr[data-idx="' + idx + '"]').val()) || 0;
+            var usdVal = parseRupiah($('#editAllBody .edit-all-usd[data-idx="' + idx + '"]').val()) || 0;
+            var hppVal = parseRupiah($('#editAllBody .edit-all-hpp[data-idx="' + idx + '"]').val()) || 0;
+
+            var kursVal  = r.kurs;
+            var kursDate = null;
+            if (usdVal > 0) {
+                kursVal  = parseRupiah($('#global_kurs_usd_display').val()) || r.kurs;
+                kursDate = $('#global_tgl_kurs_usd').val() || null;
+                if (!kursVal || !kursDate) {
+                    showFloatingAlert('error', 'Kurs rate and date are required for USD items');
+                    hasError = true;
+                    return;
+                }
+            }
+            rows.push({ itemId: r.itemId, invoiceId: r.invoiceId, category: r.category, idr: idrVal, usd: usdVal, hpp: hppVal, kurs: usdVal > 0 ? kursVal : 0, kursDate: usdVal > 0 ? kursDate : null });
+        });
+
+        // Validasi HPP tidak melebihi sell price
+        editAllRows.forEach(function(r, idx) {
+            var idrNow  = parseRupiah($('#editAllBody .edit-all-idr[data-idx="' + idx + '"]').val()) || 0;
+            var usdNow  = parseRupiah($('#editAllBody .edit-all-usd[data-idx="' + idx + '"]').val()) || 0;
+            var hppNow  = parseRupiah($('#editAllBody .edit-all-hpp[data-idx="' + idx + '"]').val()) || 0;
+            var kursNow = (usdNow > 0 ? (parseRupiah($('#global_kurs_usd_display').val()) || r.kurs) : r.kurs);
+            var sellNow = idrNow > 0 ? idrNow : (usdNow > 0 && kursNow > 0 ? usdNow * kursNow : 0);
+            if (sellNow > 0 && hppNow > sellNow) {
+                showFloatingAlert('error', 'HPP item "' + r.itemText + '" exceeds Sell Price (' + formatNumber(sellNow) + '). Please fix before saving.');
+                hasError = true;
+            }
+        });
+
+        if (hasError || !rows.length) return;
+
+        var $btn = $('#btnSaveAllItems');
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Saving...');
+        showFloatingAlert('saving', 'Saving ' + rows.length + ' item(s)...');
+
+        var chain = Promise.resolve(), ok = 0, fail = 0;
+        rows.forEach(function (r) {
+            chain = chain.then(function () {
+                return $.ajax({
+                    url: '/jo-contract/item/update/' + r.itemId,
+                    method: 'PUT',
+                    data: {
+                        id_jo_cont:    currentJoContractId,
+                        id_md_invoice: r.invoiceId,
+                        invoice_ctg:   r.category,
+                        pendapatan_idr: r.idr,
+                        pendapatan_usd: r.usd,
+                        hpp_ops:        r.hpp,
+                        kurs_usd:       r.kurs,
+                        tgl_kurs_usd:   r.kursDate,
+                        note:           '',
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function (res) {
+                        if (res.success) {
+                            ok++;
+                            // Update the main table row display
+                            var $tr = $('#itemsTableBody .item-row[data-item-id="' + r.itemId + '"]');
+                            $tr.attr('data-kurs-usd', r.kurs);
+                            var hasCat = $tr.find('.category-cell').length > 0;
+                            var off = hasCat ? 0 : -1;
+                            var newIdr     = parseFloat(res.data.pendapatan_idr) || 0;
+                            var newUsd     = parseFloat(res.data.pendapatan_usd) || 0;
+                            var newSell    = parseFloat(res.data.hargajual_idr)   || 0;
+                            var newHpp     = parseFloat(res.data.hpp_ops)          || 0;
+                            $tr.find('td').eq(3 + off).html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell' + (newUsd > 0 ? '" style="color:#9ca3af;"' : '"') + '>' + (newUsd > 0 ? '0,00' : formatNumber(newIdr)) + '</span></div>');
+                            $tr.find('td').eq(4 + off).html('<div class="currency-group-cell"><span class="currency-label-cell">USD</span><span class="value-cell' + (newUsd <= 0 ? '" style="color:#9ca3af;"' : '"') + '>' + (newUsd > 0 ? formatNumber(newUsd) : '0,00') + '</span></div>');
+                            $tr.find('td').eq(5 + off).html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(newSell) + '</span></div>');
+                            $tr.find('td').eq(6 + off).html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(newHpp) + '</span></div>');
+                            updateGrandTotal();
+                        } else { fail++; }
+                    }
+                // Tangkap rejection agar chain tidak berhenti saat satu item gagal
+                }).catch(function () { fail++; });
+            });
+        });
+
+        chain.then(function () {
+            $('#editAllModal').modal('hide');
+            updateGrandTotal();
+            $.ajax({
+                url: '/jo-contract/pajak/recalc/' + currentJoContractId,
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+            }).then(function (res) {
+                if (res && res.success && res.items) {
+                    res.items.forEach(function (p) {
+                        var $r = $('#taxTableBody tr.tax-row[data-tax-id="' + p.id + '"]');
+                        if ($r.length) {
+                            if (p.include_selling) $r.find('.tax-selling').html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak) + '</span></div>');
+                            if (p.include_hpp)     $r.find('.tax-hpp').html('<div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">' + formatNumber(p.nominal_pajak_hpp) + '</span></div>');
+                        }
+                    });
+                    updateGrandTotal();
+                }
+            });
+            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i>Save All');
+            syncLpjNote();
+            if (fail === 0) showFloatingAlert('success', ok + ' item(s) saved successfully!');
+            else showFloatingAlert('error', ok + ' saved, ' + fail + ' failed.');
+        }).catch(function () {
+            // Pastikan button selalu di-reset walau terjadi error tak terduga
+            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i>Save All');
+            showFloatingAlert('error', 'An unexpected error occurred. ' + ok + ' item(s) saved, ' + fail + ' failed.');
+        });
+    });
+
+    // Clean up event handlers when modal closes
+    $('#editAllModal').on('hidden.bs.modal', function() {
+        $('#editAllBody').off('focus blur input');
+        $('#editAllBody').html('');
+    });
+})();
+</script>
+
 @endpush

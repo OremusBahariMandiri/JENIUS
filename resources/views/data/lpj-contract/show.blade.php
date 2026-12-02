@@ -288,10 +288,10 @@
                                             @endif
                                         </div>
                                     </div>
-                                    <a href="{{ route('jo-contract.show', $lpj->joContract->id_jo_cont) }}"
-                                       target="_blank" class="btn btn-sm btn-outline-success">
-                                        <i class="fas fa-external-link-alt me-1"></i> View JO
-                                    </a>
+                                    <button type="button" class="btn btn-sm btn-success"
+                                        onclick="openJoInfoModal('{{ $lpj->joContract->id_jo_cont }}', '{{ $lpj->joContract->no_jo_cont }}', '{{ addslashes($lpj->joContract->title ?? '') }}')">
+                                        <i class="fas fa-list-ul me-1"></i> Info JO
+                                    </button>
                                 </div>
                             </div>
                             @else
@@ -544,4 +544,145 @@
         </div>
     </div>
 </div>
+
+{{-- ══ MODAL: JO Contract Items ══ --}}
+<div class="modal fade" id="joInfoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius:12px; border:none; box-shadow:0 20px 60px rgba(0,0,0,.15);">
+            <div class="modal-header" style="background:#d1fae5; border-radius:12px 12px 0 0; border-bottom:none; padding:1.25rem 1.5rem;">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" style="color:#2c3e50;">
+                        <i class="fas fa-list-ul me-2" style="color:#059669;"></i>JO Contract Items
+                    </h5>
+                    <small id="joInfoModalSubtitle" style="color:#6b7280; font-size:.8rem; display:block; margin-top:2px;"></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" style="padding:1.5rem; min-height:220px;">
+                <div id="joInfoModalLoading" class="text-center py-5">
+                    <i class="fas fa-circle-notch fa-spin fa-2x" style="color:#10b981;"></i>
+                    <p class="mt-2 text-muted mb-0">Loading items...</p>
+                </div>
+                <div id="joInfoModalContent" style="display:none;">
+                    <div class="table-responsive">
+                        <table class="table table-bordered mb-0" style="font-size:.875rem;">
+                            <thead style="background:#2c3e50; color:#fff;">
+                                <tr>
+                                    <th style="width:42px; text-align:center;">No</th>
+                                    <th style="width:140px; text-align:center;">Category</th>
+                                    <th style="text-align:center;">Item</th>
+                                    <th style="width:170px; text-align:center;">Selling Price (IDR)</th>
+                                    <th style="width:160px; text-align:center;">HPP Ops (IDR)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="joInfoModalBody"></tbody>
+                            <tfoot>
+                                <tr style="background:#f8f9fa; font-weight:700;">
+                                    <td colspan="3" style="text-align:center;">GRAND TOTAL</td>
+                                    <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joInfoTotalSell"></span></div></td>
+                                    <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joInfoTotalHpp"></span></div></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                <div id="joInfoModalEmpty" style="display:none; text-align:center; padding:40px 20px; color:#6c757d;">
+                    <i class="fas fa-inbox fa-3x mb-3 d-block"></i>
+                    <p class="fw-bold mb-0">No items found for this JO Contract</p>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top:1px solid #d1fae5; padding:.75rem 1.5rem; justify-content:space-between;">
+                <small id="joInfoModalCount" class="text-muted"></small>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@push('scripts')
+<style>
+    .jo-modal-currency { display:flex; align-items:center; gap:5px; }
+    .jo-modal-idr-label { background:#e9ecef; color:#495057; border:1px solid #ced4da; padding:.2rem .4rem; font-size:.72rem; border-radius:4px; min-width:36px; text-align:center; font-weight:600; white-space:nowrap; }
+    .jo-modal-idr-value { font-size:.88rem; font-weight:600; color:#2c3e50; flex:1; text-align:right; }
+    #joInfoModal table thead th { background:#2c3e50; color:#fff; padding:10px; }
+</style>
+<script>
+function formatNumber(n) {
+    return parseFloat(n||0).toLocaleString('id-ID', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+function openJoInfoModal(idJoCont, joNo, joTitle) {
+    $('#joInfoModalSubtitle').text(joNo + (joTitle ? ' — ' + joTitle : ''));
+    $('#joInfoModalLoading').show();
+    $('#joInfoModalContent').hide();
+    $('#joInfoModalEmpty').hide();
+    $('#joInfoModalBody').html('');
+    $('#joInfoModalCount').text('');
+    $('#joInfoModal').modal('show');
+
+    $.ajax({
+        url: '{{ route("kasbon-contract.jo-items.get") }}',
+        method: 'GET',
+        data: { id_jo_cont: idJoCont },
+        success: function(r) {
+            $('#joInfoModalLoading').hide();
+            const items = (r.success && r.data) ? r.data : [];
+            if (!items.length) { $('#joInfoModalEmpty').show(); return; }
+
+            // Group by category, Tax always last
+            const groups = {}, order = [];
+            items.forEach(function(item) {
+                const isTax = item.item_type === 'tax';
+                const cat   = isTax ? 'Tax' : (item.invoice_ctg || 'Uncategorized');
+                if (!groups[cat]) { groups[cat] = []; if (cat !== 'Tax') order.unshift(cat); else order.push(cat); }
+                groups[cat].push(item);
+            });
+            const tIdx = order.indexOf('Tax');
+            if (tIdx > -1 && tIdx < order.length - 1) { order.splice(tIdx,1); order.push('Tax'); }
+
+            let rows = '', totalHpp = 0, totalSell = 0, rowNo = 1;
+            items.forEach(i => { totalHpp += parseFloat(i.hpp_ops||0); totalSell += parseFloat(i.hargajual_idr||0); });
+
+            order.forEach(function(category) {
+                const catItems = groups[category];
+                const rowspan  = catItems.length;
+                const isTaxCat = category === 'Tax';
+                catItems.forEach(function(item, catIndex) {
+                    const isTax = item.item_type === 'tax';
+                    const hpp   = parseFloat(item.hpp_ops || 0);
+                    const sell  = parseFloat(item.hargajual_idr || 0);
+                    const rowStyle    = isTax ? 'background:#fffbeb;' : '';
+                    const catCellStyle = isTaxCat
+                        ? 'font-weight:700;color:#1a1a1a;background:#fef3c7;vertical-align:middle;text-align:center;'
+                        : 'font-weight:700;color:#1a1a1a;vertical-align:middle;text-align:center;';
+                    const categoryCell = catIndex === 0
+                        ? `<td rowspan="${rowspan}" style="${catCellStyle}">${category}</td>` : '';
+                    const sellDisp = `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(sell)}</span></div>`;
+                    const hppDisp  = (isTax && hpp === 0)
+                        ? '<span class="text-muted" style="display:block;text-align:center;">—</span>'
+                        : `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(hpp)}</span></div>`;
+                    rows += `<tr style="${rowStyle}">
+                        <td style="text-align:center;vertical-align:middle;">${rowNo++}</td>
+                        ${categoryCell}
+                        <td style="vertical-align:middle;color:#1a1a1a;">${item.invoice_typ || item.id_jo_cont_item || '—'}</td>
+                        <td style="vertical-align:middle;">${sellDisp}</td>
+                        <td style="vertical-align:middle;">${hppDisp}</td>
+                    </tr>`;
+                });
+            });
+            $('#joInfoModalBody').html(rows);
+            $('#joInfoTotalSell').text(formatNumber(totalSell));
+            $('#joInfoTotalHpp').text(formatNumber(totalHpp));
+            $('#joInfoModalCount').text(items.length + ' item' + (items.length !== 1 ? 's' : '') + ' found');
+            $('#joInfoModalContent').show();
+        },
+        error: function() {
+            $('#joInfoModalLoading').hide();
+            $('#joInfoModalEmpty').show();
+        }
+    });
+}
+</script>
+@endpush
+
 @endsection

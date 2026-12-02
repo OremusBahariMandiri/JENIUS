@@ -78,6 +78,10 @@
                             <p class="mb-0">{{ $vessel->loa ?? '-' }}</p>
                         </div>
                         <div class="col-md-6 mb-3">
+                            <label class="text-muted small text-uppercase mb-2">Horsepower (HP)</label>
+                            <p class="mb-0">{{ $vessel->hp ? number_format($vessel->hp, 0) . ' HP' : '-' }}</p>
+                        </div>
+                        <div class="col-md-6 mb-3">
                             <label class="text-muted small text-uppercase mb-2">Principal / GA</label>
                             <p class="mb-0">{{ $vessel->ga ?? '-' }}</p>
                         </div>

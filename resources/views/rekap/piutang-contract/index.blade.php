@@ -73,7 +73,6 @@
                                         <th width="3%" class="text-center">No</th>
                                         <th>JO Number</th>
                                         <th>Customer</th>
-                                        <th>Description</th>
                                         <th class="text-center">Start Date</th>
                                         <th class="text-center">End Date</th>
                                         <th class="text-end">Total Selling Price</th>
@@ -91,12 +90,14 @@
                                             <td class="text-center">{{ $i + 1 }}</td>
                                             <td>
                                                 <a href="{{ route('jo-contract.show', $row['id_jo_cont']) }}"
-                                                   class="text-decoration-none text-dark">
+                                                   class="text-decoration-none fw-semibold text-dark">
                                                     {{ $row['no_jo_cont'] ?? '-' }}
                                                 </a>
+                                                @if(!empty($row['keterangan']) && $row['keterangan'] !== '-')
+                                                <div class="text-muted" style="font-size:.78rem;line-height:1.3;margin-top:2px;">{{ $row['keterangan'] }}</div>
+                                                @endif
                                             </td>
                                             <td>{{ $row['customer'] }}</td>
-                                            <td>{{ $row['keterangan'] }}</td>
                                             <td class="text-center">
                                                 {{ $row['date_start'] ? \Carbon\Carbon::parse($row['date_start'])->format('d/m/Y') : '-' }}
                                             </td>

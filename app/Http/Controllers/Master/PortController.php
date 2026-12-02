@@ -200,7 +200,7 @@ class PortController extends Controller
     public function show(Request $request, $id)
     {
         try {
-            $port = Port::findOrFail($id);
+            $port = Port::with(['epdaTemplates.items.invoice'])->findOrFail($id);
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -209,7 +209,8 @@ class PortController extends Controller
                 ]);
             }
 
-            return view('master.port.show', compact('port'));
+            $invoices = \App\Models\Master\Invoice::orderBy('jo_ctg')->orderBy('invoice_ctg')->orderBy('invoice_typ')->get();
+            return view('master.port.show', compact('port','invoices'));
         } catch (\Exception $e) {
             if ($request->expectsJson()) {
                 return response()->json([
@@ -228,7 +229,7 @@ class PortController extends Controller
     public function edit($id)
     {
         try {
-            $port = Port::findOrFail($id);
+            $port = Port::with(['epdaTemplates.items.invoice'])->findOrFail($id);
 
             // Get unique values for reference
             $countries = Port::distinct()->pluck('negara')->filter()->sort()->values();
@@ -281,7 +282,7 @@ class PortController extends Controller
 
         DB::beginTransaction();
         try {
-            $port = Port::findOrFail($id);
+            $port = Port::with(['epdaTemplates.items.invoice'])->findOrFail($id);
 
             $port->update([
                 'no_port' => $request->no_port,
@@ -338,7 +339,7 @@ class PortController extends Controller
     {
         DB::beginTransaction();
         try {
-            $port = Port::findOrFail($id);
+            $port = Port::with(['epdaTemplates.items.invoice'])->findOrFail($id);
 
             // Check if port has related records (uncomment if needed)
             // if ($port->joContracts()->count() > 0) {

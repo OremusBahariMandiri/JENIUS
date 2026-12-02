@@ -1769,7 +1769,7 @@
                 $('#inputAmountLpj').val('');
             }
             $('#inputAmountLpjHint').text('');
-            $('#inputCoa').val(item.id_md_chart_of_account || '');
+            $('#inputCoa').val(item.id_md_chart_of_account || '').trigger('change');
             $('#activeKasbonContItemId').val(item.id_kasbon_cont_item);
             $('#activeJoContItemId').val(item.id_jo_cont_item);
             activeItemType = item.item_type || 'item';
@@ -1793,7 +1793,7 @@
             $('#inputItemCard').removeClass('active');
             $('#inputAmountLpj').val('');
             $('#inputAmountLpjHint').text('');
-            $('#inputCoa').val('');
+            $('#inputCoa').val('').trigger('change');
             $('#activeKasbonContItemId, #activeJoContItemId, #activeRowIndex').val('');
             $('#activeHpp').val('0');
             $('#activeNilaiKasbon').val('0');

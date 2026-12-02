@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Log;
 use App\Traits\LogsActivity;
 use App\Models\Data\InvoicePembayaranContract;
 use App\Models\Data\InvoicePembayaranContractItem;
+use App\Models\Data\MutasiPembayaranDetail;
+use App\Models\Data\MutasiPenerimaanDetail;
 
 class JoContractController extends Controller
 {
@@ -494,21 +496,28 @@ class JoContractController extends Controller
                 ->where('amount_lpj', '>', 0)
                 ->count();
 
-            if ($kasbonCount > 0 || $lpjCount > 0) {
+            // Cek invoice items yang sudah terisi (nominal > 0)
+            $invoiceItemCount = InvoicePembayaranContractItem::where('id_jo_cont_item', (string) $id)
+                ->where('nominal_invoice', '>', 0)
+                ->count();
+
+            if ($kasbonCount > 0 || $lpjCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
 
                 $parts = [];
-                if ($kasbonCount > 0) $parts[] = "{$kasbonCount} Cash Advance item(s)";
-                if ($lpjCount > 0)    $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($kasbonCount > 0)      $parts[] = "{$kasbonCount} Cash Advance item(s)";
+                if ($lpjCount > 0)         $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($invoiceItemCount > 0) $parts[] = "{$invoiceItemCount} Invoice item(s)";
 
                 $msg = "Cannot delete: this item is still referenced by "
                     . implode(' and ', $parts)
                     . ". Please remove the related records first before deleting this item.";
 
                 Log::warning('JO Contract Delete Item blocked', [
-                    'id_jo_cont_item' => $id,
-                    'kasbon_count'    => $kasbonCount,
-                    'lpj_count'       => $lpjCount,
+                    'id_jo_cont_item'    => $id,
+                    'kasbon_count'       => $kasbonCount,
+                    'lpj_count'          => $lpjCount,
+                    'invoice_item_count' => $invoiceItemCount,
                 ]);
 
                 return response()->json(['success' => false, 'message' => $msg], 422);
@@ -564,7 +573,7 @@ class JoContractController extends Controller
                     'pendapatan_idr' => $item->pendapatan_idr,
                     'pendapatan_usd' => $item->pendapatan_usd,
                     'kurs_usd'       => $item->kurs_usd,
-                    'tgl_kurs_usd'   => $item->tgl_kurs_usd,
+                    'tgl_kurs_usd'   => $item->tgl_kurs_usd ? $item->tgl_kurs_usd->format('Y-m-d\\TH:i') : null,
                     'hpp_ops'        => $item->hpp_ops,
                     'hargajual_idr'  => $item->hargajual_idr,
                 ];
@@ -837,6 +846,55 @@ class JoContractController extends Controller
         DB::beginTransaction();
         try {
             $joContract = JoContract::findOrFail($id);
+
+            // Cek mutasi pembayaran
+            $mutasiPembayaranCount = MutasiPembayaranDetail::where('id_jo_cont', $joContract->id_jo_cont)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek mutasi penerimaan
+            $mutasiPenerimaanCount = MutasiPenerimaanDetail::where('id_jo_cont', $joContract->id_jo_cont)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek invoice pembayaran contract
+            $invoiceCount = InvoicePembayaranContract::where('id_jo_cont', $joContract->id_jo_cont)->count();
+
+            // Cek invoice item yang sudah terisi
+            $joContItemIds = $joContract->items()->pluck('id_jo_cont_item')->toArray();
+            $invoiceItemCount = count($joContItemIds) > 0
+                ? InvoicePembayaranContractItem::whereIn('id_jo_cont_item', $joContItemIds)
+                    ->where('nominal_invoice', '>', 0)
+                    ->count()
+                : 0;
+
+            if ($mutasiPembayaranCount > 0 || $mutasiPenerimaanCount > 0 || $invoiceCount > 0 || $invoiceItemCount > 0) {
+                DB::rollBack();
+
+                $parts = [];
+                if ($mutasiPembayaranCount > 0) $parts[] = "{$mutasiPembayaranCount} Payment Mutation record(s)";
+                if ($mutasiPenerimaanCount > 0) $parts[] = "{$mutasiPenerimaanCount} Receipt Mutation record(s)";
+                if ($invoiceCount > 0)          $parts[] = "{$invoiceCount} Invoice record(s)";
+                if ($invoiceItemCount > 0)      $parts[] = "{$invoiceItemCount} Invoice item(s) with filled data";
+
+                $msg = "Cannot delete: JO Contract is still used by "
+                    . implode(' and ', $parts)
+                    . ". Please remove the related data first.";
+
+                Log::warning('JO Contract Delete blocked — has related records', [
+                    'id_jo_cont'            => $joContract->id_jo_cont,
+                    'mutasi_bayar_count'    => $mutasiPembayaranCount,
+                    'mutasi_terima_count'   => $mutasiPenerimaanCount,
+                    'invoice_count'         => $invoiceCount,
+                    'invoice_item_count'    => $invoiceItemCount,
+                ]);
+
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => false, 'message' => $msg], 422);
+                }
+                return back()->with('error', $msg);
+            }
+
             $itemsCount = $joContract->items()->count();
 
             foreach ($joContract->items as $item) {
@@ -903,7 +961,7 @@ class JoContractController extends Controller
             $joContracts = $query->orderBy('id_jo_cont', 'desc')->get()->map(function ($joContract) {
                 return [
                     'id'       => $joContract->id_jo_cont,
-                    'text'     => 'JO-' . $joContract->id_jo_cont . ' - ' . $joContract->title,
+                    'text'     => $joContract->no_jo_cont . ' - ' . $joContract->title,
                     'contract' => $joContract->contract ? $joContract->contract->no_contract : null,
                     'area'     => $joContract->area ? $joContract->area->area : null,
                 ];

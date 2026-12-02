@@ -22,6 +22,8 @@ use App\Models\Master\Pajak;
 use App\Traits\LogsActivity;
 use App\Models\Data\InvoicePembayaranTramper;
 use App\Models\Data\InvoicePembayaranTramperItem;
+use App\Models\Data\MutasiPembayaranDetail;
+use App\Models\Data\MutasiPenerimaanDetail;
 
 class JoTramperController extends Controller
 {
@@ -538,21 +540,28 @@ class JoTramperController extends Controller
                 ->where('amount_lpj', '>', 0)
                 ->count();
 
-            if ($kasbonCount > 0 || $lpjCount > 0) {
+            // Cek invoice items yang sudah terisi (nominal > 0)
+            $invoiceItemCount = InvoicePembayaranTramperItem::where('id_jo_tram_item', (string) $id)
+                ->where('nominal_invoice', '>', 0)
+                ->count();
+
+            if ($kasbonCount > 0 || $lpjCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
 
                 $parts = [];
-                if ($kasbonCount > 0) $parts[] = "{$kasbonCount} Cash Advance item(s)";
-                if ($lpjCount > 0)    $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($kasbonCount > 0)      $parts[] = "{$kasbonCount} Cash Advance item(s)";
+                if ($lpjCount > 0)         $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($invoiceItemCount > 0) $parts[] = "{$invoiceItemCount} Invoice item(s)";
 
                 $msg = "Cannot delete: this item is still referenced by "
                     . implode(' and ', $parts)
                     . ". Please remove the related records first before deleting this item.";
 
                 Log::warning('JO Tramper Delete Item blocked', [
-                    'id_jo_tram_item' => $id,
-                    'kasbon_count'    => $kasbonCount,
-                    'lpj_count'       => $lpjCount,
+                    'id_jo_tram_item'    => $id,
+                    'kasbon_count'       => $kasbonCount,
+                    'lpj_count'          => $lpjCount,
+                    'invoice_item_count' => $invoiceItemCount,
                 ]);
 
                 return response()->json(['success' => false, 'message' => $msg], 422);
@@ -609,7 +618,7 @@ class JoTramperController extends Controller
                     'pendapatan_idr'  => $item->pendapatan_idr,
                     'pendapatan_usd'  => $item->pendapatan_usd,
                     'kurs_usd'        => $item->kurs_usd,
-                    'tgl_kurs_usd'    => $item->tgl_kurs_usd,
+                    'tgl_kurs_usd'    => $item->tgl_kurs_usd ? \Carbon\Carbon::parse($item->tgl_kurs_usd)->format('Y-m-d\\TH:i') : null,
                     'hpp_ops'         => $item->hpp_ops,
                     'hargajual_idr'   => $item->hargajual_idr,
                 ];
@@ -936,9 +945,51 @@ class JoTramperController extends Controller
             $joTramper = JoTramper::where('id_jo_tram', (string) $id)->firstOrFail();
 
             $kasbonCount = \App\Models\Data\KasbonTramper::where('id_jo_tram', $joTramper->id_jo_tram)->count();
-            if ($kasbonCount > 0) {
+
+            // Cek mutasi pembayaran
+            $mutasiPembayaranCount = MutasiPembayaranDetail::where('id_jo_tram', $joTramper->id_jo_tram)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek mutasi penerimaan
+            $mutasiPenerimaanCount = MutasiPenerimaanDetail::where('id_jo_tram', $joTramper->id_jo_tram)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek invoice pembayaran tramper
+            $invoiceCount = InvoicePembayaranTramper::where('id_jo_tram', $joTramper->id_jo_tram)->count();
+
+            // Cek invoice item yang sudah terisi
+            $joTramItemIds = $joTramper->items()->pluck('id_jo_tram_item')->toArray();
+            $invoiceItemCount = count($joTramItemIds) > 0
+                ? InvoicePembayaranTramperItem::whereIn('id_jo_tram_item', $joTramItemIds)
+                    ->where('nominal_invoice', '>', 0)
+                    ->count()
+                : 0;
+
+            if ($kasbonCount > 0 || $mutasiPembayaranCount > 0 || $mutasiPenerimaanCount > 0 || $invoiceCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
-                $msg = "Cannot delete: this JO Tramper is still referenced by {$kasbonCount} Cash Advance record(s). Please delete the related Cash Advance(s) first.";
+
+                $parts = [];
+                if ($kasbonCount > 0)           $parts[] = "{$kasbonCount} Cash Advance record(s)";
+                if ($mutasiPembayaranCount > 0) $parts[] = "{$mutasiPembayaranCount} Payment Mutation record(s)";
+                if ($mutasiPenerimaanCount > 0) $parts[] = "{$mutasiPenerimaanCount} Receipt Mutation record(s)";
+                if ($invoiceCount > 0)          $parts[] = "{$invoiceCount} Invoice record(s)";
+                if ($invoiceItemCount > 0)      $parts[] = "{$invoiceItemCount} Invoice item(s) with filled data";
+
+                $msg = "Cannot delete: JO Tramper is still used by "
+                    . implode(' and ', $parts)
+                    . ". Please remove the related data first.";
+
+                Log::warning('JO Tramper Delete blocked — has related records', [
+                    'id_jo_tram'            => $joTramper->id_jo_tram,
+                    'kasbon_count'          => $kasbonCount,
+                    'mutasi_bayar_count'    => $mutasiPembayaranCount,
+                    'mutasi_terima_count'   => $mutasiPenerimaanCount,
+                    'invoice_count'         => $invoiceCount,
+                    'invoice_item_count'    => $invoiceItemCount,
+                ]);
+
                 if ($request->expectsJson()) {
                     return response()->json(['success' => false, 'message' => $msg], 422);
                 }
@@ -991,7 +1042,7 @@ class JoTramperController extends Controller
             $joTrampers = $query->orderBy('id_jo_tram', 'desc')->get()->map(function ($joTramper) {
                 return [
                     'id'       => $joTramper->id_jo_tram,
-                    'text'     => 'JOT-' . $joTramper->id_jo_tram . ' - ' . $joTramper->title,
+                    'text'     => $joTramper->no_jo_tram . ' - ' . $joTramper->title,
                     'customer' => $joTramper->customer ? $joTramper->customer->customer : null,
                     'port'     => $joTramper->port ? $joTramper->port->name_port : null,
                     'status'   => $joTramper->sts_proses,

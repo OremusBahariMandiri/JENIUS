@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 class Vessel extends Model
 {
     protected $table = 'a05_md_vessel';
-    protected $primaryKey = 'id_md_vessel'; // ← tambahkan ini
-    public $incrementing = false;            // ← tambahkan ini
-    protected $keyType = 'string';           // ← tambahkan ini
+    protected $primaryKey = 'id_md_vessel';
+    public $incrementing = false;
+    protected $keyType = 'string';
 
     protected $fillable = [
         'id_md_vessel',
@@ -23,20 +23,31 @@ class Vessel extends Model
         'year_built',
         'breadth',
         'loa',
+        'hp',
         'flag',
         'ga',
         'ship_particular',
     ];
 
     protected $casts = [
+        'gt'         => 'decimal:2',
+        'loa'        => 'decimal:2',
+        'hp'         => 'decimal:2',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
 
-    // Relationships
-    // Contoh: jika ada relasi dengan tabel lain
-    // public function joContracts()
-    // {
-    //     return $this->hasMany(\App\Models\Data\JoContract::class, 'id_md_vessel', 'id_md_vessel');
-    // }
+    // ─── Helpers untuk EPDA ──────────────────────────────────────────────────
+
+    /**
+     * Kembalikan variabel kapal siap pakai untuk formula EPDA.
+     */
+    public function getEpdaVariables(): array
+    {
+        return [
+            'GT'  => (float) $this->gt,
+            'LOA' => (float) $this->loa,
+            'HP'  => (float) $this->hp,
+        ];
+    }
 }

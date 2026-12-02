@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Exports\Data\LpjContractExport;
 use App\Traits\LogsActivity;
+use App\Models\Master\ChartOfAccount;
 
 class LpjContractController extends Controller
 {
@@ -354,9 +355,21 @@ class LpjContractController extends Controller
                     ->first();
 
                 if ($existing) {
+                    $oldAmount = (float) $existing->amount_lpj;
+                    $oldCoa    = $existing->id_md_chart_of_account;
                     if ($amountLpj > 0) {
                         $existing->update(['amount_lpj' => $amountLpj, 'id_md_chart_of_account' => $coa]);
+                        // Sinkronisasi COA: LPJ = pengeluaran → decrement
+                        if ($oldCoa !== $coa) {
+                            if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
+                            if ($coa && $amountLpj > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
+                        } elseif ($coa) {
+                            $diff = $amountLpj - $oldAmount;
+                            if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $diff);
+                            elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->increment('current_balance', abs($diff));
+                        }
                     } else {
+                        if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
                         $existing->delete();
                     }
                 } elseif ($amountLpj > 0) {
@@ -369,6 +382,7 @@ class LpjContractController extends Controller
                         'amount_lpj'             => $amountLpj,
                         'id_md_chart_of_account' => $coa,
                     ]);
+                    if ($coa) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
                 }
             }
 
@@ -481,6 +495,12 @@ class LpjContractController extends Controller
                 'id_md_chart_of_account' => $request->id_md_chart_of_account ?? null,
             ]);
 
+            // Sinkronisasi COA: LPJ = pengeluaran → decrement
+            if ($request->id_md_chart_of_account && $amountLpj > 0) {
+                ChartOfAccount::where('id_md_chart_of_account', $request->id_md_chart_of_account)
+                    ->decrement('current_balance', $amountLpj);
+            }
+
             // Recompute amount
             $kasbonIds = $lpj->kasbons->pluck('id_kasbon_cont');
             $amount    = KasbonContractItem::whereIn('id_kasbon_cont', $kasbonIds)->sum('nilai_kasbon');
@@ -584,21 +604,30 @@ class LpjContractController extends Controller
             $detailKasbonId = $request->get('detail_kasbon');
             if ($detailKasbonId) {
                 $kasbon = KasbonContract::where('id_kasbon_cont', $detailKasbonId)
-                    ->with(['items.joContractItem.invoice'])
+                    ->with(['items.joContractItem.invoice', 'items.joContractPajak'])
                     ->first();
 
                 if ($kasbon) {
                     $response['kasbon_detail'] = [
                         'id_kasbon_cont' => $kasbon->id_kasbon_cont,
                         'tgl_kasbon'     => $kasbon->tgl_kasbon?->format('d/m/Y'),
-                        'items'          => $kasbon->items->map(fn($item) => [
-                            'id_kasbon_cont_item' => $item->id_kasbon_cont_item,
-                            'invoice_typ'         => $item->joContractItem?->invoice?->invoice_typ ?? '—',
-                            'invoice_ctg'         => $item->joContractItem?->invoice?->invoice_ctg ?? '—',
-                            'nilai_hpp_cont_item' => (float) $item->nilai_hpp_cont_item,
-                            'nilai_kasbon'        => (float) $item->nilai_kasbon,
-                            'total_kasbon'        => (float) $item->total_kasbon,
-                        ])->values(),
+                        'items'          => $kasbon->items->map(function ($item) {
+                            $isTax   = ($item->item_type ?? 'item') === 'tax';
+                            $joPajak = $item->joContractPajak;
+                            return [
+                                'id_kasbon_cont_item' => $item->id_kasbon_cont_item,
+                                'item_type'           => $isTax ? 'tax' : 'item',
+                                'invoice_typ'         => $isTax
+                                    ? ($joPajak?->nama_pajak ?? '—')
+                                    : ($item->joContractItem?->invoice?->invoice_typ ?? '—'),
+                                'invoice_ctg'         => $isTax
+                                    ? 'Tax'
+                                    : ($item->joContractItem?->invoice?->invoice_ctg ?? '—'),
+                                'nilai_hpp_cont_item' => (float) $item->nilai_hpp_cont_item,
+                                'nilai_kasbon'        => (float) $item->nilai_kasbon,
+                                'total_kasbon'        => (float) $item->total_kasbon,
+                            ];
+                        })->values(),
                     ];
                 }
             }
@@ -788,6 +817,11 @@ class LpjContractController extends Controller
             $lpjItems = LpjContractItem::where('id_lpj_cont', $lpj->id_lpj_cont)->get();
 
             foreach ($lpjItems as $lpjItem) {
+                // Reverse COA balance sebelum hapus
+                if ($lpjItem->id_md_chart_of_account && $lpjItem->amount_lpj > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $lpjItem->id_md_chart_of_account)
+                        ->increment('current_balance', (float) $lpjItem->amount_lpj);
+                }
                 $kasbonItem = KasbonContractItem::find($lpjItem->id_kasbon_cont_item);
                 if ($kasbonItem && $kasbonItem->origin_lpj_cont === $lpj->id_lpj_cont) {
                     JoContractItem::where('id_jo_cont_item', $kasbonItem->id_jo_cont_item)
