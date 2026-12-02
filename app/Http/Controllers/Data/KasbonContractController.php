@@ -798,7 +798,14 @@ class KasbonContractController extends Controller
                 'total_hpp'          => $kasbonContract->items->sum('nilai_hpp_cont_item'),
                 'total_nilai_kasbon' => $kasbonContract->items->sum('nilai_kasbon'),
                 'total_kasbon'       => $kasbonContract->items->sum('total_kasbon'),
-                'total_selling'      => $kasbonContract->items->sum(fn($i) => optional($i->joContractItem)->hargajual_idr ?? 0),
+                'total_selling'      => $kasbonContract->items->sum(function($i) {
+                    if (($i->item_type ?? null) === 'tax') {
+                        return ($i->joContractPajak && $i->joContractPajak->include_selling)
+                            ? (float) $i->joContractPajak->nominal_pajak
+                            : 0;
+                    }
+                    return (float) (optional($i->joContractItem)->hargajual_idr ?? 0);
+                }),
             ];
 
             if ($request->expectsJson()) {
@@ -889,7 +896,8 @@ class KasbonContractController extends Controller
                 ->whereNull('deleted_at')
                 ->first();
 
-            $nominal = (float) ($pajak->nominal_pajak ?? 0);
+            $nominalSell = (float) ($pajak->nominal_pajak     ?? 0);
+            $nominalHpp  = (float) ($pajak->nominal_pajak_hpp ?? 0);
 
             // Total yang sudah dibayar di kasbon LAIN untuk pajak yang sama
             $totalPaidOtherPajak = (float) KasbonContractItem::where('id_jo_cont_pajak', $pajak->id_jo_cont_pajak)
@@ -897,7 +905,7 @@ class KasbonContractController extends Controller
                 ->whereNull('deleted_at')
                 ->sum('nilai_kasbon');
 
-            $maxAllowedPajak = max(0.0, $nominal - $totalPaidOtherPajak);
+            $maxAllowedPajak = max(0.0, $nominalHpp - $totalPaidOtherPajak);
 
             return [
                 'id_jo_cont_item'          => null,
@@ -905,12 +913,12 @@ class KasbonContractController extends Controller
                 'item_type'                => 'tax',
                 'invoice_typ'              => $pajak->nama_pajak,
                 'invoice_ctg'              => 'Tax',
-                'hargajual_idr'            => $nominal,
-                'hpp_ops'                  => $nominal,
+                'hargajual_idr'            => $nominalSell,
+                'hpp_ops'                  => $nominalHpp,
                 'id_kasbon_cont_item'      => $kasbonItem?->id_kasbon_cont_item ?? null,
-                'nilai_hpp_cont_item'      => $nominal,
+                'nilai_hpp_cont_item'      => $nominalHpp,
                 'nilai_kasbon'             => $kasbonItem ? (float) $kasbonItem->nilai_kasbon : 0,
-                'total_kasbon'             => $kasbonItem ? (float) $kasbonItem->total_kasbon : $nominal,
+                'total_kasbon'             => $kasbonItem ? (float) $kasbonItem->total_kasbon : $nominalSell,
                 'has_kasbon'               => $kasbonItem !== null && $kasbonItem->nilai_kasbon > 0,
                 'has_lpj_amount'           => false,
                 'origin_lpj_cont'          => null,
@@ -1215,21 +1223,39 @@ class KasbonContractController extends Controller
                 return response()->json(['success' => false, 'message' => 'id_jo_cont is required'], 422);
             }
 
+            // Regular items
             $items = JoContractItem::where('id_jo_cont', $idJoCont)
                 ->with('invoice')
                 ->get()
                 ->map(function ($item) {
                     return [
                         'id_jo_cont_item' => $item->id_jo_cont_item,
+                        'id_jo_cont_pajak'=> null,
+                        'item_type'       => 'item',
                         'text'            => $item->invoice ? $item->invoice->invoice_typ : $item->id_jo_cont_item,
                         'invoice_typ'     => $item->invoice ? $item->invoice->invoice_typ : null,
                         'invoice_ctg'     => $item->invoice ? $item->invoice->invoice_ctg : null,
-                        'hpp_ops'         => (float)$item->hpp_ops,
-                        'hargajual_idr'   => (float)$item->hargajual_idr,
+                        'hpp_ops'         => (float) $item->hpp_ops,
+                        'hargajual_idr'   => (float) $item->hargajual_idr,
                     ];
                 });
 
-            return response()->json(['success' => true, 'data' => $items]);
+            // Append tax rows
+            $pajakItems = \App\Models\Data\JoContractPajak::where('id_jo_cont', $idJoCont)->get()
+                ->map(function ($p) {
+                    return [
+                        'id_jo_cont_item' => null,
+                        'id_jo_cont_pajak'=> $p->id_jo_cont_pajak,
+                        'item_type'       => 'tax',
+                        'text'            => $p->nama_pajak,
+                        'invoice_typ'     => $p->nama_pajak . ' (' . number_format($p->persentase, 2) . '%)',
+                        'invoice_ctg'     => 'Tax',
+                        'hpp_ops'         => (float) $p->nominal_pajak_hpp,
+                        'hargajual_idr'   => (float) $p->nominal_pajak,
+                    ];
+                });
+
+            return response()->json(['success' => true, 'data' => $items->concat($pajakItems)->values()]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Error retrieving JO contract items: ' . $e->getMessage()], 500);
         }
@@ -1470,7 +1496,7 @@ class KasbonContractController extends Controller
                 if ($isTaxRow) {
                     // ── Tax / Pajak row ──
                     $joPajak     = \App\Models\Data\JoContractPajak::find($itemData['id_jo_cont_pajak']);
-                    $nilaiHpp    = $joPajak ? (float) $joPajak->nominal_pajak : 0;
+                    $nilaiHpp    = $joPajak ? (float) $joPajak->nominal_pajak_hpp : 0;
                     $totalKasbon = $nilaiHpp - $nilaiKasbon;
 
                     $existing = KasbonContractItem::where('id_kasbon_cont', $kasbonContract->id_kasbon_cont)
@@ -1566,6 +1592,22 @@ class KasbonContractController extends Controller
                         'nilai_kasbon'        => $nilaiKasbon,
                         'total_kasbon'        => $totalKasbon,
                     ]);
+
+                    // Sync LPJ amount_lpj jika nilai_kasbon CA turun
+                    $lpjItems = LpjContractItem::where('id_kasbon_cont_item', $existing->id_kasbon_cont_item)->get();
+                    foreach ($lpjItems as $lpjItem) {
+                        $currentLpj   = (float) $lpjItem->amount_lpj;
+                        $cappedAmount = min($currentLpj, $nilaiKasbon);
+                        if ($currentLpj > $cappedAmount) {
+                            $diff = $currentLpj - $cappedAmount;
+                            if ($lpjItem->id_md_chart_of_account && $diff > 0) {
+                                \App\Models\Master\ChartOfAccount::where(
+                                    'id_md_chart_of_account', $lpjItem->id_md_chart_of_account
+                                )->increment('current_balance', $diff);
+                            }
+                            $lpjItem->update(['amount_lpj' => $cappedAmount]);
+                        }
+                    }
                 } else {
                     // Hanya buat record baru jika nilai_kasbon > 0
                     if ($nilaiKasbon > 0) {

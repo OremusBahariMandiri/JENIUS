@@ -20,6 +20,10 @@ use Illuminate\Support\Facades\Log;
 use App\Models\Data\JoTramperPajak;
 use App\Models\Master\Pajak;
 use App\Traits\LogsActivity;
+use App\Models\Data\InvoicePembayaranTramper;
+use App\Models\Data\InvoicePembayaranTramperItem;
+use App\Models\Data\MutasiPembayaranDetail;
+use App\Models\Data\MutasiPenerimaanDetail;
 
 class JoTramperController extends Controller
 {
@@ -343,6 +347,32 @@ class JoTramperController extends Controller
 
             DB::commit();
 
+            // Auto-sync: tambahkan item ke semua invoice tramper yang terkait JO ini
+            try {
+                $invoices = InvoicePembayaranTramper::where('id_jo_tram', $request->id_jo_tram)->get();
+                foreach ($invoices as $inv) {
+                    $exists = InvoicePembayaranTramperItem::where('id_invoice_tramper', $inv->id_invoice_tramper)
+                        ->where('id_jo_tram_item', $item->id_jo_tram_item)
+                        ->exists();
+                    if (!$exists) {
+                        InvoicePembayaranTramperItem::create([
+                            'id_invoice_tramper'   => $inv->id_invoice_tramper,
+                            'id_jo_tram_item'      => $item->id_jo_tram_item,
+                            'item_type'            => 'regular',
+                            'nominal_invoice'      => 0,
+                            'nominal_invoice_usd'  => 0,
+                            'is_reimbursement'     => false,
+                        ]);
+                    }
+                }
+                Log::info('Invoice items auto-synced for new JO tramper item', [
+                    'id_jo_tram_item' => $item->id_jo_tram_item,
+                    'invoice_count'   => $invoices->count(),
+                ]);
+            } catch (\Exception $syncEx) {
+                Log::error('Invoice auto-sync failed (non-fatal)', ['error' => $syncEx->getMessage()]);
+            }
+
             Log::info('JO Tramper Item Created Successfully', ['id_jo_tram_item' => $item->id_jo_tram_item]);
 
             return response()->json([
@@ -510,21 +540,28 @@ class JoTramperController extends Controller
                 ->where('amount_lpj', '>', 0)
                 ->count();
 
-            if ($kasbonCount > 0 || $lpjCount > 0) {
+            // Cek invoice items yang sudah terisi (nominal > 0)
+            $invoiceItemCount = InvoicePembayaranTramperItem::where('id_jo_tram_item', (string) $id)
+                ->where('nominal_invoice', '>', 0)
+                ->count();
+
+            if ($kasbonCount > 0 || $lpjCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
 
                 $parts = [];
-                if ($kasbonCount > 0) $parts[] = "{$kasbonCount} Cash Advance item(s)";
-                if ($lpjCount > 0)    $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($kasbonCount > 0)      $parts[] = "{$kasbonCount} Cash Advance item(s)";
+                if ($lpjCount > 0)         $parts[] = "{$lpjCount} LPJ item(s)";
+                if ($invoiceItemCount > 0) $parts[] = "{$invoiceItemCount} Invoice item(s)";
 
                 $msg = "Cannot delete: this item is still referenced by "
                     . implode(' and ', $parts)
                     . ". Please remove the related records first before deleting this item.";
 
                 Log::warning('JO Tramper Delete Item blocked', [
-                    'id_jo_tram_item' => $id,
-                    'kasbon_count'    => $kasbonCount,
-                    'lpj_count'       => $lpjCount,
+                    'id_jo_tram_item'    => $id,
+                    'kasbon_count'       => $kasbonCount,
+                    'lpj_count'          => $lpjCount,
+                    'invoice_item_count' => $invoiceItemCount,
                 ]);
 
                 return response()->json(['success' => false, 'message' => $msg], 422);
@@ -532,6 +569,16 @@ class JoTramperController extends Controller
 
             // Hapus juga kasbon item yang nilai_kasbon = 0 (placeholder kosong)
             KasbonTramperItem::where('id_jo_tram_item', (string) $id)->delete();
+
+            // Auto-sync: hapus invoice items yang nominal_invoice = 0 (belum diisi)
+            // Invoice items yang sudah ada nominal tidak dihapus untuk menjaga history
+            $deletedInvoiceItems = InvoicePembayaranTramperItem::where('id_jo_tram_item', (string) $id)
+                ->where('nominal_invoice', 0)
+                ->delete();
+            Log::info('Invoice items auto-removed for deleted JO tramper item', [
+                'id_jo_tram_item'     => $id,
+                'deleted_invoice_items' => $deletedInvoiceItems,
+            ]);
 
             $item->delete();
             DB::commit();
@@ -571,7 +618,7 @@ class JoTramperController extends Controller
                     'pendapatan_idr'  => $item->pendapatan_idr,
                     'pendapatan_usd'  => $item->pendapatan_usd,
                     'kurs_usd'        => $item->kurs_usd,
-                    'tgl_kurs_usd'    => $item->tgl_kurs_usd,
+                    'tgl_kurs_usd'    => $item->tgl_kurs_usd ? \Carbon\Carbon::parse($item->tgl_kurs_usd)->format('Y-m-d\\TH:i') : null,
                     'hpp_ops'         => $item->hpp_ops,
                     'hargajual_idr'   => $item->hargajual_idr,
                 ];
@@ -898,9 +945,51 @@ class JoTramperController extends Controller
             $joTramper = JoTramper::where('id_jo_tram', (string) $id)->firstOrFail();
 
             $kasbonCount = \App\Models\Data\KasbonTramper::where('id_jo_tram', $joTramper->id_jo_tram)->count();
-            if ($kasbonCount > 0) {
+
+            // Cek mutasi pembayaran
+            $mutasiPembayaranCount = MutasiPembayaranDetail::where('id_jo_tram', $joTramper->id_jo_tram)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek mutasi penerimaan
+            $mutasiPenerimaanCount = MutasiPenerimaanDetail::where('id_jo_tram', $joTramper->id_jo_tram)
+                ->where('nilai', '>', 0)
+                ->count();
+
+            // Cek invoice pembayaran tramper
+            $invoiceCount = InvoicePembayaranTramper::where('id_jo_tram', $joTramper->id_jo_tram)->count();
+
+            // Cek invoice item yang sudah terisi
+            $joTramItemIds = $joTramper->items()->pluck('id_jo_tram_item')->toArray();
+            $invoiceItemCount = count($joTramItemIds) > 0
+                ? InvoicePembayaranTramperItem::whereIn('id_jo_tram_item', $joTramItemIds)
+                    ->where('nominal_invoice', '>', 0)
+                    ->count()
+                : 0;
+
+            if ($kasbonCount > 0 || $mutasiPembayaranCount > 0 || $mutasiPenerimaanCount > 0 || $invoiceCount > 0 || $invoiceItemCount > 0) {
                 DB::rollBack();
-                $msg = "Cannot delete: this JO Tramper is still referenced by {$kasbonCount} Cash Advance record(s). Please delete the related Cash Advance(s) first.";
+
+                $parts = [];
+                if ($kasbonCount > 0)           $parts[] = "{$kasbonCount} Cash Advance record(s)";
+                if ($mutasiPembayaranCount > 0) $parts[] = "{$mutasiPembayaranCount} Payment Mutation record(s)";
+                if ($mutasiPenerimaanCount > 0) $parts[] = "{$mutasiPenerimaanCount} Receipt Mutation record(s)";
+                if ($invoiceCount > 0)          $parts[] = "{$invoiceCount} Invoice record(s)";
+                if ($invoiceItemCount > 0)      $parts[] = "{$invoiceItemCount} Invoice item(s) with filled data";
+
+                $msg = "Cannot delete: JO Tramper is still used by "
+                    . implode(' and ', $parts)
+                    . ". Please remove the related data first.";
+
+                Log::warning('JO Tramper Delete blocked — has related records', [
+                    'id_jo_tram'            => $joTramper->id_jo_tram,
+                    'kasbon_count'          => $kasbonCount,
+                    'mutasi_bayar_count'    => $mutasiPembayaranCount,
+                    'mutasi_terima_count'   => $mutasiPenerimaanCount,
+                    'invoice_count'         => $invoiceCount,
+                    'invoice_item_count'    => $invoiceItemCount,
+                ]);
+
                 if ($request->expectsJson()) {
                     return response()->json(['success' => false, 'message' => $msg], 422);
                 }
@@ -953,7 +1042,7 @@ class JoTramperController extends Controller
             $joTrampers = $query->orderBy('id_jo_tram', 'desc')->get()->map(function ($joTramper) {
                 return [
                     'id'       => $joTramper->id_jo_tram,
-                    'text'     => 'JOT-' . $joTramper->id_jo_tram . ' - ' . $joTramper->title,
+                    'text'     => $joTramper->no_jo_tram . ' - ' . $joTramper->title,
                     'customer' => $joTramper->customer ? $joTramper->customer->customer : null,
                     'port'     => $joTramper->port ? $joTramper->port->name_port : null,
                     'status'   => $joTramper->sts_proses,
@@ -1094,17 +1183,22 @@ class JoTramperController extends Controller
         ]);
 
         foreach ($kasbonItems as $kasbonItem) {
-            // total_kasbon = hpp_baru - nilai_kasbon
-            $totalKasbon = $newHpp - (float) $kasbonItem->nilai_kasbon;
+            $oldNilaiKasbon = (float) $kasbonItem->nilai_kasbon;
+
+            // ── Jika HPP baru lebih kecil dari nilai_kasbon, cap nilai_kasbon ke HPP baru ──
+            $newNilaiKasbon = $oldNilaiKasbon > $newHpp ? $newHpp : $oldNilaiKasbon;
+            $totalKasbon    = $newHpp - $newNilaiKasbon;
 
             $kasbonItem->update([
                 'nilai_hpp_tram_item' => $newHpp,
+                'nilai_kasbon'        => $newNilaiKasbon,
                 'total_kasbon'        => $totalKasbon,
             ]);
 
             Log::info('KasbonItem updated', [
                 'id_kasbon_tram_item' => $kasbonItem->id_kasbon_tram_item,
                 'nilai_hpp_tram_item' => $newHpp,
+                'nilai_kasbon'        => $newNilaiKasbon,
                 'total_kasbon'        => $totalKasbon,
             ]);
 
@@ -1121,15 +1215,36 @@ class JoTramperController extends Controller
             ]);
 
             foreach ($lpjItems as $lpjItem) {
-                // Clamp amount_lpj jika melebihi hpp baru
-                if ((float) $lpjItem->amount_lpj > $newHpp) {
-                    $lpjItem->update(['amount_lpj' => $newHpp]);
+                // Clamp amount_lpj jika melebihi nilai_kasbon baru (yang sudah di-cap ke HPP baru)
+                $currentLpj   = (float) $lpjItem->amount_lpj;
+                $cappedAmount = min($currentLpj, $newNilaiKasbon);
 
-                    Log::info('LpjItem clamped', [
+                if ($currentLpj > $cappedAmount) {
+                    $diff = $currentLpj - $cappedAmount;
+                    // Kembalikan selisih ke COA
+                    if ($lpjItem->id_md_chart_of_account && $diff > 0) {
+                        \App\Models\Master\ChartOfAccount::where(
+                            'id_md_chart_of_account', $lpjItem->id_md_chart_of_account
+                        )->increment('current_balance', $diff);
+                    }
+                    $lpjItem->update(['amount_lpj' => $cappedAmount]);
+
+                    Log::info('LpjItem clamped after JO HPP change', [
                         'id_lpj_tram_item' => $lpjItem->id_lpj_tram_item,
-                        'amount_lpj'       => $newHpp,
+                        'old_amount_lpj'   => $currentLpj,
+                        'new_amount_lpj'   => $cappedAmount,
                     ]);
                 }
+            }
+
+            // ── Recalculate total amount LPJ yang terkait ──
+            $lpjLinks = \App\Models\Data\LpjKasbonTramper::where('id_kasbon_tram', $kasbonItem->id_kasbon_tram)->get();
+            foreach ($lpjLinks as $link) {
+                $lpj = \App\Models\Data\LpjTramper::with('kasbons')->where('id_lpj_tram', $link->id_lpj_tram)->first();
+                if (!$lpj) continue;
+                $kasbonIds = $lpj->kasbons->pluck('id_kasbon_tram');
+                $newAmount = KasbonTramperItem::whereIn('id_kasbon_tram', $kasbonIds)->sum('nilai_kasbon');
+                $lpj->update(['amount' => $newAmount]);
             }
         }
 
@@ -1408,6 +1523,83 @@ class JoTramperController extends Controller
             $record->delete();
             DB::commit();
             return response()->json(['success' => true, 'message' => 'Pajak berhasil dihapus']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function updateAllItemKurs(Request $request, $joTramId)
+    {
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'kurs_usd'     => 'required|numeric|min:1',
+            'tgl_kurs_usd' => 'required|date',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            $joTram = JoTramper::with('items')->findOrFail($joTramId);
+            $kurs   = (float) $request->kurs_usd;
+            $tgl    = $request->tgl_kurs_usd;
+
+            $updated = [];
+            foreach ($joTram->items as $item) {
+                if ((float) $item->pendapatan_usd > 0) {
+                    $newHargajual = round((float) $item->pendapatan_usd * $kurs, 2);
+                    $item->update([
+                        'kurs_usd'       => $kurs,
+                        'tgl_kurs_usd'   => $tgl,
+                        'hargajual_idr'  => $newHargajual,
+                    ]);
+                    $updated[] = [
+                        'id'           => $item->id_jo_tram_item,
+                        'hargajual_idr'=> $newHargajual,
+                    ];
+                }
+            }
+            DB::commit();
+            return response()->json(['success' => true, 'updated' => $updated]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function recalcPajak(Request $request, $joTramId)
+    {
+        DB::beginTransaction();
+        try {
+            $joTram   = JoTramper::with('items', 'pajakItems')->findOrFail($joTramId);
+            $dasar    = (float) $joTram->items->sum('hargajual_idr');
+            $dasarHpp = (float) $joTram->items->sum('hpp_ops');
+
+            foreach ($joTram->pajakItems as $p) {
+                $nominalJual = $p->include_selling ? round($dasar    * ($p->persentase / 100), 2) : (float) $p->nominal_pajak;
+                $nominalHpp  = $p->include_hpp     ? round($dasarHpp * ($p->persentase / 100), 2) : (float) $p->nominal_pajak_hpp;
+                $p->update([
+                    'dasar_pengenaan'     => $dasar,
+                    'dasar_pengenaan_hpp' => $dasarHpp,
+                    'nominal_pajak'       => $nominalJual,
+                    'nominal_pajak_hpp'   => $nominalHpp,
+                ]);
+            }
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Tax recalculated successfully',
+                'dasar'   => $dasar,
+                'items'   => $joTram->fresh('pajakItems')->pajakItems->map(fn($p) => [
+                    'id'                => $p->id_jo_tram_pajak,
+                    'include_selling'   => $p->include_selling ? 1 : 0,
+                    'include_hpp'       => $p->include_hpp ? 1 : 0,
+                    'nominal_pajak'     => (float) $p->nominal_pajak,
+                    'nominal_pajak_hpp' => (float) $p->nominal_pajak_hpp,
+                ]),
+            ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);

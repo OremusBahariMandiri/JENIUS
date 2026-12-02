@@ -38,6 +38,9 @@ use App\Http\Controllers\Rekap\InvoicePembayaranOtherController;
 use App\Http\Controllers\Rekap\StatementOfAccountController;
 use App\Http\Controllers\Master\PajakController;
 use App\Http\Controllers\Master\VesselController;
+use App\Http\Controllers\Master\PortEpdaTemplateController;
+use App\Http\Controllers\Data\EpdaController;
+use App\Http\Controllers\Master\EpdaFormulaTemplateController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\Tracking\TrackingJoController;
 use App\Http\Controllers\Settings\ActivityLogController;
@@ -143,6 +146,46 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/api/bulk-delete', [PortController::class, 'bulkDelete'])->name('api.bulk-delete');
     });
 
+
+    // ── Master Port EPDA Template & Item ───────────────────────────
+    Route::prefix('master/port-epda')->name('port-epda.')->group(function () {
+        Route::get('/',                                     [PortEpdaTemplateController::class, 'index'])->name('index');
+        Route::get('/create',                               [PortEpdaTemplateController::class, 'create'])->name('create');
+        Route::post('/',                                    [PortEpdaTemplateController::class, 'store'])->name('store');
+        Route::get('/invoice-options',                      [PortEpdaTemplateController::class, 'invoiceOptions'])->name('invoice-options');
+        Route::get('/{id}',                                 [PortEpdaTemplateController::class, 'show'])->name('show');
+        Route::get('/{id}/edit',                            [PortEpdaTemplateController::class, 'edit'])->name('edit');
+        Route::put('/{id}',                                 [PortEpdaTemplateController::class, 'update'])->name('update');
+        Route::delete('/{id}',                              [PortEpdaTemplateController::class, 'destroy'])->name('destroy');
+        // Item routes (nested)
+        Route::post('/{id}/items',                          [PortEpdaTemplateController::class, 'storeItem'])->name('items.store');
+        Route::get('/{id}/items/{itemId}',                  [PortEpdaTemplateController::class, 'showItem'])->name('items.get');
+        Route::put('/{id}/items/{itemId}',                  [PortEpdaTemplateController::class, 'updateItem'])->name('items.update');
+        Route::delete('/{id}/items/{itemId}',               [PortEpdaTemplateController::class, 'destroyItem'])->name('items.destroy');
+    });
+
+    // ── Master Formula Template EPDA ───────────────────────────────
+    Route::prefix('master/epda-formula')->name('epda-formula.')->group(function () {
+        Route::get('/',           [EpdaFormulaTemplateController::class, 'index'])->name('index');
+        Route::get('/options',    [EpdaFormulaTemplateController::class, 'options'])->name('options');
+        Route::post('/',          [EpdaFormulaTemplateController::class, 'store'])->name('store');
+        Route::get('/{id}',       [EpdaFormulaTemplateController::class, 'show'])->name('show');
+        Route::put('/{id}',       [EpdaFormulaTemplateController::class, 'update'])->name('update');
+        Route::delete('/{id}',    [EpdaFormulaTemplateController::class, 'destroy'])->name('destroy');
+    });
+
+    // ── EPDA Transaction ───────────────────────────────────────
+    Route::prefix('epda')->name('epda.')->group(function () {
+        Route::get('/',                [EpdaController::class, 'index'])->name('index');
+        Route::get('/create',          [EpdaController::class, 'create'])->name('create');
+        Route::post('/variables',      [EpdaController::class, 'variables'])->name('variables');
+        Route::post('/calculate',      [EpdaController::class, 'calculate'])->name('calculate');
+        Route::post('/',               [EpdaController::class, 'store'])->name('store');
+        Route::get('/{id}',            [EpdaController::class, 'show'])->name('show');
+        Route::post('/{id}/finalize',  [EpdaController::class, 'finalize'])->name('finalize');
+        Route::delete('/{id}',         [EpdaController::class, 'destroy'])->name('destroy');
+    });
+
     Route::prefix('master/other')->name('other.')->group(function () {
         Route::get('/', [OtherController::class, 'index'])->name('index');
         Route::get('/create', [OtherController::class, 'create'])->name('create');
@@ -245,9 +288,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('jo-tramper/pajak/store', [JoTramperController::class, 'storePajak'])->name('jo-tramper.pajak.store');
         Route::delete('jo-tramper/pajak/destroy/{id}', [JoTramperController::class, 'destroyPajak'])->name('jo-tramper.pajak.destroy');
         Route::put('jo-tramper/pajak/update/{id}', [JoTramperController::class, 'updatePajak'])->name('jo-tramper.pajak.update');
+        Route::post('jo-tramper/pajak/recalc/{joTramId}', [JoTramperController::class, 'recalcPajak'])->name('jo-tramper.pajak.recalc');
+        Route::post('jo-tramper/items/update-kurs-all/{joTramId}', [JoTramperController::class, 'updateAllItemKurs'])->name('jo-tramper.items.update-kurs-all');
         Route::post('jo-other/pajak/store', [JoOtherController::class, 'storePajak'])->name('jo-other.pajak.store');
         Route::delete('jo-other/pajak/destroy/{id}', [JoOtherController::class, 'destroyPajak'])->name('jo-other.pajak.destroy');
         Route::put('jo-other/pajak/update/{id}', [JoOtherController::class, 'updatePajak'])->name('jo-other.pajak.update');
+        Route::post('jo-other/pajak/recalc/{joOtherId}', [JoOtherController::class, 'recalcPajak'])->name('jo-other.pajak.recalc');
+        Route::post('jo-other/items/update-kurs-all/{joOtherId}', [JoOtherController::class, 'updateAllItemKurs'])->name('jo-other.items.update-kurs-all');
         Route::get(
             'jo-tramper/item/check-relations/{id}',
             [JoTramperController::class, 'checkRelations']
@@ -349,6 +396,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/bulk-delete', [JoContractController::class, 'bulkDelete'])->name('bulk-delete');
         // Pajak routes
         Route::post('/pajak/store', [JoContractController::class, 'storePajak'])->name('pajak.store');
+        Route::get('/pajak/get/{id}', [JoContractController::class, 'getPajak'])->name('pajak.get');
         Route::put('/pajak/update/{id}', [JoContractController::class, 'updatePajak'])->name('pajak.update');
         Route::delete('/pajak/destroy/{id}', [JoContractController::class, 'destroyPajak'])->name('pajak.destroy');
         Route::post('/pajak/recalc/{joContId}', [JoContractController::class, 'recalcPajak'])->name('pajak.recalc');
@@ -741,6 +789,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{id}/items/bulk',  [InvoicePembayaranContractController::class, 'bulkSaveItems'])->name('items.bulk-save');
             Route::get('/{id}/jo-info',      [InvoicePembayaranContractController::class, 'getJoInfo'])->name('jo.info');
             Route::post('/{id}/change-jo',   [InvoicePembayaranContractController::class, 'changeJo'])->name('jo.change');
+            Route::post('/{id}/sync-items',   [InvoicePembayaranContractController::class, 'syncItems'])->name('items.sync');
             Route::get('/{id}/export-vda',     [InvoicePembayaranContractController::class, 'exportVda'])->name('export.vda');
             Route::get('/{id}/export-invoice',       [InvoicePembayaranContractController::class, 'exportInvoice'])->name('export.invoice');
             Route::get('/{id}/export-reimbursement', [InvoicePembayaranContractController::class, 'exportReimbursement'])->name('export.reimbursement');
@@ -761,6 +810,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{id}/items/bulk',  [InvoicePembayaranTramperController::class, 'bulkSaveItems'])->name('items.bulk-save');
             Route::get('/{id}/jo-info',      [InvoicePembayaranTramperController::class, 'getJoInfo'])->name('jo.info');
             Route::post('/{id}/change-jo',   [InvoicePembayaranTramperController::class, 'changeJo'])->name('jo.change');
+            Route::post('/{id}/sync-items',   [InvoicePembayaranTramperController::class, 'syncItems'])->name('items.sync');
             Route::get('/{id}/export-vda',          [InvoicePembayaranTramperController::class, 'exportVda'])->name('export.vda');
             Route::get('/{id}/export-invoice',      [InvoicePembayaranTramperController::class, 'exportInvoice'])->name('export.invoice');
             Route::get('/{id}/export-reimbursement',[InvoicePembayaranTramperController::class, 'exportReimbursement'])->name('export.reimbursement');

@@ -105,6 +105,22 @@
                                         @endif
                                     </div>
 
+                                    {{-- Tarif Dasar --}}
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Tarif Dasar</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">IDR</span>
+                                            <input type="number" step="any" min="0" name="tarif_dasar"
+                                                class="form-control @error('tarif_dasar') is-invalid @enderror"
+                                                value="{{ old('tarif_dasar', $invoice->tarif_dasar) }}" placeholder="0">
+                                            @error('tarif_dasar')
+                                                <div class="invalid-feedback">
+                                                    <i class="fas fa-exclamation-circle me-1"></i>{{ $message }}
+                                                </div>
+                                            @enderror
+                                        </div>
+                                        <div class="form-text">Optional — used as the default value for the <code>{tarif_dasar}</code> variable in EPDA formula templates.</div>
+                                    </div>
 
                                     {{-- Note --}}
                                     <div class="mb-3">

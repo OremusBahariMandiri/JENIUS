@@ -62,6 +62,12 @@
                             <input type="text" class="form-control" value="{{ $invoice->invoice_typ }}" readonly>
                         </div>
 
+                        {{-- Tarif Dasar --}}
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Tarif Dasar</label>
+                            <input type="text" class="form-control" value="IDR {{ number_format($invoice->tarif_dasar ?? 0, 2) }}" readonly>
+                        </div>
+
                         {{-- Note --}}
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Note</label>

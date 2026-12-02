@@ -179,18 +179,21 @@
                                         <div class="jo-no">{{ $lpj->joTramper->no_jo_tram }}</div>
                                         <div class="jo-title">{{ $lpj->joTramper->title ?? '-' }}</div>
                                         <div class="jo-meta">
+                                            @if($lpj->joTramper->vessel)
+                                                <i class="fas fa-ship me-1"></i>{{ $lpj->joTramper->vessel->vessel_name ?? '-' }}
+                                            @endif
                                             @if($lpj->joTramper->port)
-                                                <i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->port_name ?? '-' }}
+                                                &nbsp;·&nbsp;<i class="fas fa-anchor me-1"></i>{{ $lpj->joTramper->port->name_port ?? '-' }}
                                             @endif
                                             @if($lpj->joTramper->customer)
-                                                &nbsp;·&nbsp;<i class="fas fa-building me-1"></i>{{ $lpj->joTramper->customer->nama_customer ?? '-' }}
+                                                &nbsp;·&nbsp;<i class="fas fa-building me-1"></i>{{ $lpj->joTramper->customer->customer ?? '-' }}
                                             @endif
                                         </div>
                                     </div>
-                                    <a href="{{ route('jo-tramper.show', $lpj->joTramper->id_jo_tram) }}"
-                                       target="_blank" class="btn btn-sm btn-outline-success">
-                                        <i class="fas fa-external-link-alt me-1"></i> View JO
-                                    </a>
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                        onclick="showKasbonDetail()">
+                                        <i class="fas fa-list me-1"></i> View Items
+                                    </button>
                                 </div>
                             </div>
                             @else
@@ -467,4 +470,178 @@
         </a>
     </div>
 </div>
+
+{{-- MODAL: JO & CA Items Detail --}}
+<div class="modal fade" id="modalKasbonDetail" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#d1fae5; border-bottom:1px solid #bbf7d0;">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-info-circle me-2" style="color:#059669;"></i>
+                    Items — JO <span id="modalJoNo">{{ $lpj->joTramper->no_jo_tram ?? $lpj->id_jo_tram }}</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <div style="background:#f8f9fa; border-radius:8px; padding:12px 14px;">
+                            <div class="jo-meta-label text-muted small">JO Number</div>
+                            <div class="fw-bold">{{ $lpj->joTramper->no_jo_tram ?? $lpj->id_jo_tram }}</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div style="background:#f8f9fa; border-radius:8px; padding:12px 14px;">
+                            <div class="jo-meta-label text-muted small">Customer</div>
+                            <div class="fw-bold">{{ $lpj->joTramper->customer->customer ?? '-' }}</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div style="background:#d1fae5; border-radius:8px; padding:12px 14px;">
+                            <div class="jo-meta-label text-muted small">Total CA Amount</div>
+                            <div class="fw-bold text-success" id="detailTotalKasbonTop">IDR {{ number_format($lpj->amount ?? 0, 2, ',', '.') }}</div>
+                        </div>
+                    </div>
+                </div>
+                <h6 class="fw-bold mb-2" style="color:#065f46; font-size:.85rem; text-transform:uppercase; letter-spacing:.5px;">
+                    <i class="fas fa-list me-1"></i> Items
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-bordered mb-0">
+                        <thead style="background:#d1fae5; font-size:.82rem; text-transform:uppercase; letter-spacing:.5px;">
+                            <tr>
+                                <th>No</th>
+                                <th>Category</th>
+                                <th>Description</th>
+                                <th class="text-end">HPP (IDR)</th>
+                                <th class="text-end">CA Amount (IDR)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailItemsBody">
+                            <tr><td colspan="5" class="text-center py-4 text-muted">
+                                <i class="fas fa-circle-notch fa-spin me-2"></i> Loading...
+                            </td></tr>
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#f8f9fa; font-weight:700;">
+                                <td colspan="3" class="text-center fw-bold">GRAND TOTAL</td>
+                                <td class="text-end"><span id="detailTotalHpp">—</span></td>
+                                <td class="text-end"><span id="detailTotalKasbon">—</span></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top:1px solid #bbf7d0; justify-content:space-between;">
+                <span class="text-muted" style="font-size:.85rem;">
+                    <i class="fas fa-list me-1"></i>
+                    <span id="detailItemCount">0</span> items found
+                </span>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@push('scripts')
+<script>
+function formatNumber(val) {
+    const n = parseFloat(val) || 0;
+    return n.toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function showKasbonDetail() {
+    $('#detailItemsBody').html(`
+        <tr><td colspan="5" class="text-center py-4 text-muted">
+            <i class="fas fa-circle-notch fa-spin me-2"></i> Loading items...
+        </td></tr>
+    `);
+    $('#detailTotalHpp').text('—');
+    $('#detailTotalKasbon').text('—');
+    $('#detailItemCount').text('0');
+    $('#modalKasbonDetail').modal('show');
+
+    $.ajax({
+        url: '{{ route("lpj-tramper.kasbons-by-jo") }}',
+        method: 'GET',
+        data: {
+            id_jo_tram: '{{ $lpj->id_jo_tram }}',
+            @foreach($lpj->kasbons as $lk)
+                @if($lk->kasbonTramper)
+                detail_kasbon: '{{ $lk->kasbonTramper->id_kasbon_tram }}',
+                @break
+                @endif
+            @endforeach
+        },
+        success: function(r) {
+            if (r.success && r.kasbon_detail) {
+                const items = r.kasbon_detail.items || [];
+                if (!items.length) {
+                    $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-3 text-muted">No items found</td></tr>`);
+                    return;
+                }
+
+                // group by category, Tax always last
+                const groups = {}, order = [];
+                items.forEach(function(item) {
+                    const cat = item.invoice_ctg || 'Uncategorized';
+                    if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+                    groups[cat].push(item);
+                });
+                const taxIdx = order.indexOf('Tax');
+                if (taxIdx > -1 && taxIdx < order.length - 1) {
+                    order.splice(taxIdx, 1);
+                    order.push('Tax');
+                }
+
+                let html = '', totalHpp = 0, totalKasbon = 0, rowNo = 1;
+                items.forEach(item => {
+                    totalHpp    += parseFloat(item.nilai_hpp_tram_item) || 0;
+                    totalKasbon += parseFloat(item.nilai_kasbon) || 0;
+                });
+
+                order.forEach(function(category) {
+                    const catItems = groups[category];
+                    const isTaxCat = category === 'Tax';
+
+                    catItems.forEach(function(item, catIndex) {
+                        const isTax    = (item.item_type || 'item') === 'tax';
+                        const rowStyle = isTax ? 'background:#fffbeb;' : '';
+                        const hppIsZero = isTax && parseFloat(item.nilai_hpp_tram_item) === 0;
+                        const hppDisplay = hppIsZero
+                            ? '<span class="text-muted">—</span>'
+                            : `IDR ${formatNumber(item.nilai_hpp_tram_item)}`;
+                        const catCellStyle = isTaxCat
+                            ? 'font-weight:700;background:#fde68a;vertical-align:middle;text-align:center;'
+                            : 'font-weight:700;vertical-align:middle;text-align:center;';
+                        const categoryCell = catIndex === 0
+                            ? `<td rowspan="${catItems.length}" style="${catCellStyle}">${category}</td>`
+                            : '';
+
+                        html += `<tr style="${rowStyle}">
+                            <td class="text-center text-muted" style="vertical-align:middle;">${rowNo++}</td>
+                            ${categoryCell}
+                            <td style="vertical-align:middle;">${item.invoice_typ ?? '—'}</td>
+                            <td class="text-end" style="vertical-align:middle;">${hppDisplay}</td>
+                            <td class="text-end" style="vertical-align:middle;">IDR ${formatNumber(item.nilai_kasbon)}</td>
+                        </tr>`;
+                    });
+                });
+
+                $('#detailItemsBody').html(html);
+                $('#detailTotalHpp').text('IDR ' + formatNumber(totalHpp));
+                $('#detailTotalKasbon').text('IDR ' + formatNumber(totalKasbon));
+                $('#detailItemCount').text(items.length);
+            } else {
+                $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-3 text-muted">Failed to load items</td></tr>`);
+            }
+        },
+        error: () => {
+            $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-3 text-muted">Error loading items</td></tr>`);
+        }
+    });
+}
+</script>
+@endpush
+
 @endsection

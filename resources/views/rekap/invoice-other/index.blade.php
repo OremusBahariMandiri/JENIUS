@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Invoice List – Contract')
 
+
 @section('content')
 <div class="container-fluid invoiceContractPage">
     <div class="card shadow">
@@ -41,7 +42,8 @@
                         <tr>
                             <th class="text-center" width="3%">No</th>
                             <th>Inv. No</th>
-                            <th>JO No</th>
+                            <th>JO No.</th>
+                            <th>JO Title</th>
                             <th>Customer</th>
                             <th class="text-center">Tgl Invoice</th>
                             <th class="text-center">Jatuh Tempo</th>
@@ -67,7 +69,8 @@
                                     <br><span class="badge bg-warning text-dark mt-1" style="font-size:.68rem">Draft</span>
                                 @endif
                             </td>
-                            <td>{{ $row['no_jo'] ?? '-' }}</td>
+                            <td><span class="fw-semibold">{{ $row['no_jo'] ?? '-' }}</span></td>
+                            <td>{{ $row['jo_title'] ?? '-' }}</td>
                             <td>{{ $row['customer'] }}</td>
                             <td class="text-center">
                                 {{ $row['tgl_invoice'] ? \Carbon\Carbon::parse($row['tgl_invoice'])->format('d/m/Y') : '-' }}
@@ -135,7 +138,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="14" class="text-center text-muted py-4">
+                            <td colspan="15" class="text-center text-muted py-4">
                                 <i class="fas fa-inbox fa-2x mb-2 d-block"></i>Belum ada invoice.
                             </td>
                         </tr>
@@ -203,28 +206,76 @@
 </form>
 @endsection
 
+
+
+@push('styles')
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+<link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
+<style>
+#invoiceContractTable td { white-space: nowrap; }
+#invoiceContractTable td:nth-child(5) { white-space: normal; min-width: 120px; }
+</style>
+@endpush
+
 @push('scripts')
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
+<script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 <script>
-document.getElementById('filterButton').addEventListener('click', function(){
-    new bootstrap.Modal(document.getElementById('filterModal')).show();
-});
-
-$(document).ready(function(){
-    $('#invoiceContractTable').DataTable({
-        pageLength: 25,
+$(document).ready(function() {
+    if ($.fn.DataTable.isDataTable('#invoiceContractTable')) {
+        $('#invoiceContractTable').DataTable().destroy();
+    }
+    var table = $('#invoiceContractTable').DataTable({
         responsive: true,
-        order: [[4, 'desc']],
-        columnDefs: [{ orderable: false, targets: [13] }],
-        language: { search: 'Cari:', lengthMenu: 'Tampilkan _MENU_', paginate: { next: '›', previous: '‹' } },
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Semua']],
+        order: [[1, 'asc']],
+        columnDefs: [
+            { orderable: false, targets: 0 },
+            { orderable: false, targets: 14 },
+            // responsivePriority: 1 = selalu tampil, makin besar makin duluan disembunyikan
+            { responsivePriority: 1,  targets: 0  },  // No.
+            { responsivePriority: 2,  targets: 14 },  // Actions
+            { responsivePriority: 3,  targets: 1 },   // Invoice No.
+            { responsivePriority: 4,  targets: 10 },  // Total Invoice
+            { responsivePriority: 5,  targets: 4 },   // Customer
+            { responsivePriority: 6,  targets: 2 },   // JO No.
+            { responsivePriority: 7,  targets: 3 },   // JO Title
+            { responsivePriority: 8,  targets: 11 },  // Diterima
+            { responsivePriority: 9,  targets: 7 },   // DPP/Base
+            { responsivePriority: 10, targets: 5 },   // Date
+            { responsivePriority: 11, targets: 6 },   // Due Date
+            { responsivePriority: 12, targets: 8 },   // PPN
+            { responsivePriority: 13, targets: 9 },   // Reimbursement
+            { responsivePriority: 14, targets: 12 },  // Close Note
+            { responsivePriority: 15, targets: 13 },  // Reopen Note
+        ],
+        language: {
+            search: 'Cari:',
+            lengthMenu: 'Tampilkan _MENU_ data',
+            info: 'Menampilkan _START_ s/d _END_ dari _TOTAL_ data',
+            infoEmpty: 'Tidak ada data',
+            infoFiltered: '(difilter dari _MAX_ total data)',
+            paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' }
+        },
+        drawCallback: function(settings) {
+            var api = this.api();
+            var start = api.page.info().start;
+            api.column(0, {page: 'current'}).nodes().each(function(cell, i) {
+                cell.innerHTML = start + i + 1;
+            });
+            api.columns.adjust();
+        }
     });
-    $('.s2-cust').select2({ theme: 'bootstrap-5', placeholder: '-- Semua --', allowClear: true, dropdownParent: $('#filterModal') });
-});
 
-function confirmDelete(id, no) {
-    if (!confirm('Hapus invoice ' + no + '? Semua item terkait akan ikut terhapus.')) return;
-    const form = document.getElementById('deleteForm');
-    form.action = '/rekap/invoice-other/' + id;
-    form.submit();
-}
+    $(window).on('resize', function() {
+        if ($.fn.DataTable.isDataTable('#invoiceContractTable')) {
+            $('#invoiceContractTable').DataTable().columns.adjust().responsive.recalc();
+        }
+    });
+});
 </script>
 @endpush
+

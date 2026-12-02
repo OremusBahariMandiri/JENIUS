@@ -645,7 +645,7 @@
                                     <div class="alert alert-info mt-3 mb-0" style="font-size:.875rem;">
                                         <i class="fas fa-info-circle me-2"></i>
                                         <strong>Correct deletion order:</strong><br>
-                                        <span style="color:#065f46;">LPJ Other &rarr; Cash Advance Other &rarr; JO Other</span>
+                                        <span style="color:#065f46;">Invoice → Receipt Mutation → Payment Mutation → LPJ Other → Cash Advance → JO Other</span>
                                     </div>
                                 </div>`,
                                     icon: 'error',

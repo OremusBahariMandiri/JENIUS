@@ -49,6 +49,7 @@ class InvoicePembayaranOtherController extends Controller
                 'id'           => $inv->id_invoice_other,
                 'no_invoice'   => $inv->no_invoice,
                 'no_jo'        => $inv->joOther?->no_jo_other ?? $inv->no_jo,
+                'jo_title'     => $inv->joOther?->title ?? '-',
                 'id_jo_other'   => $inv->id_jo_other,
                 'customer'     => $inv->joOther?->customer?->customer ?? $inv->to_customer ?? '-',
                 'tgl_invoice'  => $inv->tgl_invoice,
@@ -204,12 +205,25 @@ class InvoicePembayaranOtherController extends Controller
                     $invItem = InvoicePembayaranOtherItem::where('id_invoice_other', $invoice->id_invoice_other)
                         ->where('id_invoice_other_item', $itemId)->first();
                     if (!$invItem) continue;
+                    $oldNominal = (float) ($invItem->nominal_invoice ?? 0);
+                    $oldCoaId   = $invItem->id_md_chart_of_account;
+                    $newNominal = (float) str_replace(['.', ','], ['', '.'], $data['nominal_invoice'] ?? 0);
+                    $newCoaId   = $data['id_md_chart_of_account'] ?? null;
                     $invItem->update([
-                        'nominal_invoice'        => (float) str_replace(['.', ','], ['', '.'], $data['nominal_invoice'] ?? 0),
-                        'id_md_chart_of_account' => $data['id_md_chart_of_account'] ?? null,
+                        'nominal_invoice'        => $newNominal,
+                        'id_md_chart_of_account' => $newCoaId,
                         'is_reimbursement'       => isset($data['is_reimbursement']) ? 1 : 0,
                         'deskripsi'              => $data['deskripsi'] ?? null,
                     ]);
+                    // Sinkronisasi COA: Invoice = uang masuk → increment
+                    if ($oldCoaId !== $newCoaId) {
+                        if ($oldCoaId && $oldNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoaId)->decrement('current_balance', $oldNominal);
+                        if ($newCoaId && $newNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $newNominal);
+                    } elseif ($newCoaId) {
+                        $diff = $newNominal - $oldNominal;
+                        if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $diff);
+                        elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->decrement('current_balance', abs($diff));
+                    }
                 }
             }
             DB::commit();
@@ -264,11 +278,25 @@ class InvoicePembayaranOtherController extends Controller
                 $item = InvoicePembayaranOtherItem::where('id_invoice_other', $invoice->id_invoice_other)
                     ->where('id_invoice_other_item', $itemData['id_invoice_other_item'])->first();
                 if (!$item) continue;
+                $oldNominal = (float) ($item->nominal_invoice ?? 0);
+                $oldCoaId   = $item->id_md_chart_of_account;
+                $newNominal = (float) ($itemData['nominal_invoice'] ?? 0);
+                $newCoaId   = $itemData['id_md_chart_of_account'] ?: null;
                 $item->update([
-                    'nominal_invoice'        => (float) ($itemData['nominal_invoice'] ?? 0),
-                    'id_md_chart_of_account' => $itemData['id_md_chart_of_account'] ?: null,
+                    'nominal_invoice'        => $newNominal,
+                    'nominal_invoice_usd'    => (float) ($itemData['nominal_invoice_usd'] ?? 0),
+                    'id_md_chart_of_account' => $newCoaId,
                     'is_reimbursement'       => (bool) ($itemData['is_reimbursement'] ?? false),
                 ]);
+                // Sinkronisasi COA: Invoice = uang masuk → increment
+                if ($oldCoaId !== $newCoaId) {
+                    if ($oldCoaId && $oldNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoaId)->decrement('current_balance', $oldNominal);
+                    if ($newCoaId && $newNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $newNominal);
+                } elseif ($newCoaId) {
+                    $diff = $newNominal - $oldNominal;
+                    if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $diff);
+                    elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->decrement('current_balance', abs($diff));
+                }
             }
             DB::commit();
             return response()->json(['success' => true, 'message' => 'Item saved successfully!']);
@@ -280,8 +308,21 @@ class InvoicePembayaranOtherController extends Controller
 
     public function destroy($id)
     {
-        $invoice = InvoicePembayaranOther::findOrFail($id);
-        $invoice->delete();
+        $invoice = InvoicePembayaranOther::with('items')->findOrFail($id);
+        DB::beginTransaction();
+        try {
+            foreach ($invoice->items as $item) {
+                if ($item->id_md_chart_of_account && $item->nominal_invoice > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $item->id_md_chart_of_account)
+                        ->decrement('current_balance', (float) $item->nominal_invoice);
+                }
+            }
+            $invoice->delete();
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->route('invoice-other.index')->with('error', 'Failed to delete: ' . $e->getMessage());
+        }
         return redirect()->route('invoice-other.index')->with('success', 'Invoice Other successfully deleted.');
     }
 
@@ -304,6 +345,7 @@ class InvoicePembayaranOtherController extends Controller
             'sell_idr' => number_format($i->hargajual_idr ?? 0, 2, ',', '.'),
             'pend_idr' => number_format($i->pendapatan_idr ?? 0, 2, ',', '.'),
             'pend_usd' => number_format($i->pendapatan_usd ?? 0, 2, ',', '.'),
+            'hpp'      => number_format($i->hpp ?? 0, 2, ',', '.'),
             'kurs_usd' => $i->kurs_usd ? number_format($i->kurs_usd, 0, ',', '.') : null,
             'note'     => $i->note ?? null,
         ]);

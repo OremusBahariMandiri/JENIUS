@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Exports\Data\LpjOtherExport;
 use App\Traits\LogsActivity;
+use App\Models\Master\ChartOfAccount;
 
 class LpjOtherController extends Controller
 {
@@ -349,9 +350,20 @@ class LpjOtherController extends Controller
                 $coa       = $itemData['id_md_chart_of_account'] ?? null;
 
                 if ($existing) {
+                    $oldAmount = (float) $existing->amount_lpj;
+                    $oldCoa    = $existing->id_md_chart_of_account;
                     if ($amountLpj > 0) {
                         $existing->update(['amount_lpj' => $amountLpj, 'id_md_chart_of_account' => $coa]);
+                        if ($oldCoa !== $coa) {
+                            if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
+                            if ($coa && $amountLpj > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
+                        } elseif ($coa) {
+                            $diff = $amountLpj - $oldAmount;
+                            if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $diff);
+                            elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->increment('current_balance', abs($diff));
+                        }
                     } else {
+                        if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
                         $existing->delete();
                     }
                 } elseif ($amountLpj > 0) {
@@ -363,6 +375,7 @@ class LpjOtherController extends Controller
                         'amount_lpj'             => $amountLpj,
                         'id_md_chart_of_account' => $coa,
                     ]);
+                    if ($coa) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
                 }
             }
 
@@ -474,6 +487,11 @@ class LpjOtherController extends Controller
                 'amount_lpj'             => (float) $request->amount_lpj,
                 'id_md_chart_of_account' => $request->id_md_chart_of_account ?? null,
             ]);
+
+            if ($request->id_md_chart_of_account && (float)$request->amount_lpj > 0) {
+                ChartOfAccount::where('id_md_chart_of_account', $request->id_md_chart_of_account)
+                    ->decrement('current_balance', (float) $request->amount_lpj);
+            }
 
             $kasbonIds = $lpj->kasbons->pluck('id_kasbon_other');
             $amount    = KasbonOtherItem::whereIn('id_kasbon_other', $kasbonIds)->sum('nilai_kasbon');
@@ -784,6 +802,13 @@ class LpjOtherController extends Controller
             $lpj = LpjOther::findOrFail($id);
 
             // 1. Hapus LPJ items (d09_lpj_other_item) — tidak ada SoftDeletes
+            // Reverse COA balance sebelum hapus
+            foreach (LpjOtherItem::where('id_lpj_other', $lpj->id_lpj_other)->get() as $lpjItem) {
+                if ($lpjItem->id_md_chart_of_account && $lpjItem->amount_lpj > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $lpjItem->id_md_chart_of_account)
+                        ->increment('current_balance', (float) $lpjItem->amount_lpj);
+                }
+            }
             LpjOtherItem::where('id_lpj_other', $lpj->id_lpj_other)->delete();
 
             // 2. Hapus pivot LPJ-Kasbon (d08_lpj_kasbon_other)

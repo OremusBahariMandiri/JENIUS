@@ -21,6 +21,9 @@
             'coa_no' => $i['coa_no'] ?? null,
             'coa_name' => $i['coa_name'] ?? null,
             'origin_lpj_tram' => $i['origin_lpj_tram'] ?? null,
+            'item_type' => $i['item_type'] ?? 'item',
+            'id_jo_tram_pajak' => $i['id_jo_tram_pajak'] ?? null,
+            'is_orphaned' => $i['is_orphaned'] ?? false,
         ],
     );
 @endphp
@@ -960,6 +963,7 @@
                             </div>
                             <input type="hidden" id="activeKasbonTramItemId" value="">
                             <input type="hidden" id="activeJoTramItemId" value="">
+                            <input type="hidden" id="activeItemType" value="item">
                             <input type="hidden" id="activeRowIndex" value="">
                             <input type="hidden" id="activeHpp" value="0">
                             <input type="hidden" id="activeNilaiKasbon" value="0">
@@ -1717,6 +1721,7 @@
                         items: [{
                             id_kasbon_tram_item: item.id_kasbon_tram_item,
                             id_jo_tram_item: item.id_jo_tram_item,
+                            item_type: item.item_type || 'item',
                             amount_lpj: 0,
                             id_md_chart_of_account: null,
                         }]
@@ -1757,6 +1762,7 @@
                 const payload = filled.map(i => ({
                     id_kasbon_tram_item: i.id_kasbon_tram_item,
                     id_jo_tram_item: i.id_jo_tram_item,
+                    item_type: i.item_type || 'item',
                     amount_lpj: 0,
                     id_md_chart_of_account: null,
                 }));

@@ -24,13 +24,15 @@ class Invoice extends Model
         'code',
         'invoice_ctg',
         'invoice_typ',
+        'tarif_dasar',
         'jo_ctg',
         'note',
     ];
 
     protected $casts = [
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
+        'tarif_dasar' => 'decimal:2',
+        'created_at'  => 'datetime',
+        'updated_at'  => 'datetime',
     ];
 
     // Relationships

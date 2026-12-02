@@ -413,6 +413,9 @@
             font-size: .875rem;
             padding: 10px;
         }
+        .jo-modal-currency { display:flex; align-items:center; gap:5px; }
+        .jo-modal-idr-label { background:#e9ecef; color:#495057; border:1px solid #ced4da; padding:.2rem .4rem; font-size:.72rem; border-radius:4px; min-width:36px; text-align:center; font-weight:600; white-space:nowrap; }
+        .jo-modal-idr-value { font-size:.88rem; font-weight:600; color:#2c3e50; flex:1; text-align:right; }
 
         /* RELEASE STATUS BADGE */
         .release-status-pending {
@@ -872,21 +875,19 @@
                             <table class="table table-bordered mb-0" style="font-size:.875rem;">
                                 <thead>
                                     <tr>
-                                        <th style="width:5%; text-align:center;">No</th>
-                                        <th>Category</th>
-                                        <th>Item</th>
-                                        <th style="text-align:center;">Selling Price (IDR)</th>
-                                        <th style="text-align:center;">HPP Ops (IDR)</th>
+                                        <th style="width:42px; text-align:center;">No</th>
+                                        <th style="width:140px; text-align:center;">Category</th>
+                                        <th style="text-align:center;">Item</th>
+                                        <th style="width:170px; text-align:center;">Selling Price (IDR)</th>
+                                        <th style="width:160px; text-align:center;">HPP Ops (IDR)</th>
                                     </tr>
                                 </thead>
                                 <tbody id="joItemsModalBody"></tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colspan="3" style="text-align:right; font-weight:700;">GRAND TOTAL</td>
-                                        <td style="text-align:center; font-weight:700; font-family:monospace;"
-                                            id="joItemsTotalSell"></td>
-                                        <td style="text-align:center; font-weight:700; font-family:monospace;"
-                                            id="joItemsTotalHpp"></td>
+                                        <td colspan="3" style="text-align:center; font-weight:700;">GRAND TOTAL</td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalSell"></span></div></td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalHpp"></span></div></td>
                                     </tr>
                                 </tfoot>
                             </table>
@@ -1191,9 +1192,12 @@
             $('#joItemsModalLoading').hide();
 
             // Merge items + pajak (from cached joPajakForCreate)
+            // getJoContractItems already includes tax rows, skip them here to avoid duplicates
             let allRows = [];
             (items || []).forEach(function(item) {
-                allRows.push({ type: 'item', data: item });
+                if ((item.item_type || 'item') !== 'tax') {
+                    allRows.push({ type: 'item', data: item });
+                }
             });
             (joPajakForCreate || []).forEach(function(pajak) {
                 allRows.push({ type: 'pajak', data: pajak });
@@ -1204,41 +1208,55 @@
                 return;
             }
 
-            let rows = '',
-                totalHpp = 0,
-                totalSell = 0;
-
-            allRows.forEach(function(row, idx) {
+            // Build unified item list for grouping
+            const unified = allRows.map(function(row) {
                 if (row.type === 'item') {
-                    const item = row.data;
-                    const hpp = parseFloat(item.hpp_ops || 0);
-                    const sell = parseFloat(item.hargajual_idr || 0);
-                    totalHpp += hpp;
-                    totalSell += sell;
-                    rows += `
-        <tr>
-            <td style="text-align:center;">${idx + 1}</td>
-            <td style="font-weight:700; color:#111;">${item.invoice_ctg || '—'}</td>
-            <td style="font-weight:600;">${item.invoice_typ || item.id_jo_cont_item}</td>
-            <td style="text-align:center; font-family:monospace;">${formatNumber(sell)}</td>
-            <td style="text-align:center; font-family:monospace;">${formatNumber(hpp)}</td>
-        </tr>`;
+                    return { invoice_ctg: row.data.invoice_ctg || 'Uncategorized', invoice_typ: row.data.invoice_typ || row.data.id_jo_cont_item || '—', sell: parseFloat(row.data.hargajual_idr||0), hpp: parseFloat(row.data.hpp_ops||0), isTax: false };
                 } else {
-                    const pajak = row.data;
-                    const nominal = parseFloat(pajak.nominal_pajak || 0);
-                    if (pajak.include_selling) totalSell += nominal;
-                    if (pajak.include_hpp) totalHpp += nominal;
-                    rows += `
-        <tr style="background:#fefce8;">
-            <td style="text-align:center;">${idx + 1}</td>
-            <td style="font-weight:700; color:#111;">Tax</td>
-            <td style="font-weight:600;">${pajak.nama_pajak || '—'} (${pajak.persentase}%)</td>
-            <td style="text-align:center; font-family:monospace;">${pajak.include_selling ? formatNumber(nominal) : '—'}</td>
-            <td style="text-align:center; font-family:monospace;">${pajak.include_hpp ? formatNumber(nominal) : '—'}</td>
-        </tr>`;
+                    const nominal = parseFloat(row.data.nominal_pajak||0);
+                    return { invoice_ctg: 'Tax', invoice_typ: (row.data.nama_pajak||'—') + ' (' + row.data.persentase + '%)', sell: row.data.include_selling ? nominal : 0, hpp: row.data.include_hpp ? nominal : 0, isTax: true };
                 }
             });
 
+            // Group by category, Tax always last
+            const groups = {}, order = [];
+            unified.forEach(function(item) {
+                const cat = item.invoice_ctg;
+                if (!groups[cat]) { groups[cat] = []; if (cat !== 'Tax') order.unshift(cat); else order.push(cat); }
+                groups[cat].push(item);
+            });
+            const tIdx = order.indexOf('Tax');
+            if (tIdx > -1 && tIdx < order.length - 1) { order.splice(tIdx, 1); order.push('Tax'); }
+
+            let rows = '', totalHpp = 0, totalSell = 0, rowNo = 1;
+            unified.forEach(i => { totalHpp += i.hpp; totalSell += i.sell; });
+
+            order.forEach(function(category) {
+                const catItems  = groups[category];
+                const rowspan   = catItems.length;
+                const isTaxCat  = category === 'Tax';
+                catItems.forEach(function(item, catIndex) {
+                    const rowStyle    = item.isTax ? 'background:#fffbeb;' : '';
+                    const catCellStyle = isTaxCat
+                        ? 'font-weight:700;color:#1a1a1a;background:#fef3c7;vertical-align:middle;text-align:center;'
+                        : 'font-weight:700;color:#1a1a1a;vertical-align:middle;text-align:center;';
+                    const categoryCell = catIndex === 0
+                        ? `<td rowspan="${rowspan}" style="${catCellStyle}">${category}</td>` : '';
+                    const sellDisp = item.sell > 0
+                        ? `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(item.sell)}</span></div>`
+                        : '<span class="text-muted" style="display:block;text-align:center;">—</span>';
+                    const hppDisp = item.hpp > 0
+                        ? `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(item.hpp)}</span></div>`
+                        : '<span class="text-muted" style="display:block;text-align:center;">—</span>';
+                    rows += `<tr style="${rowStyle}">
+                        <td style="text-align:center;vertical-align:middle;">${rowNo++}</td>
+                        ${categoryCell}
+                        <td style="vertical-align:middle;color:#1a1a1a;">${item.invoice_typ}</td>
+                        <td style="vertical-align:middle;">${sellDisp}</td>
+                        <td style="vertical-align:middle;">${hppDisp}</td>
+                    </tr>`;
+                });
+            });
             $('#joItemsModalBody').html(rows);
             $('#joItemsTotalHpp').text(formatNumber(totalHpp));
             $('#joItemsTotalSell').text(formatNumber(totalSell));
@@ -1258,7 +1276,9 @@
                     if (r.success) {
                         joContractItems = r.data;
                         // Update Total Items count in JO info card (items + pajak loaded after)
-                        $('#joSummaryItemCount').text(r.data.length);
+                        // Exclude tax rows from count (they will be counted from joPajakForCreate)
+                        var nonTaxCount = r.data.filter(function(i) { return (i.item_type || 'item') !== 'tax'; }).length;
+                        $('#joSummaryItemCount').text(nonTaxCount);
 
                         // Repopulate item dropdown
                         var $sel = $('#input_jo_cont_item');
@@ -1294,8 +1314,10 @@
                     } else {
                         joPajakForCreate = [];
                     }
-                    // Update total count: items + pajak
-                    var total = joContractItems.length + joPajakForCreate.length;
+                    // Update total count: non-tax items + pajak
+                    // joContractItems already includes tax rows from API, exclude them to avoid double count
+                    var nonTaxItems = joContractItems.filter(function(i) { return (i.item_type || 'item') !== 'tax'; });
+                    var total = nonTaxItems.length + joPajakForCreate.length;
                     $('#joSummaryItemCount').text(total);
                 },
                 error: function() { joPajakForCreate = []; }

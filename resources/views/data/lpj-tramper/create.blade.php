@@ -50,6 +50,9 @@
     }
     .kasbon-empty-state { text-align:center; padding:40px 20px; color:#9ca3af; }
     .detail-item-row td { font-size:.85rem; padding:8px 12px; }
+    .detail-currency-cell { display:flex; align-items:center; gap:5px; }
+    .detail-currency-label { background:#e9ecef; color:#495057; border:1px solid #ced4da; padding:.2rem .4rem; font-size:.72rem; border-radius:4px; min-width:36px; text-align:center; font-weight:600; white-space:nowrap; }
+    .detail-currency-value { font-size:.88rem; font-weight:600; color:#2c3e50; flex:1; text-align:right; }
     .detail-item-row:hover td { background:#f0fdf4; }
     .detail-thead th { background:#2c3e50; color:#fff; font-size:.8rem; padding:10px 12px; }
     .final-save-section {
@@ -128,15 +131,19 @@
                         </tbody>
                         <tfoot>
                             <tr style="background:#f8f9fa; font-weight:700;">
-                                <td colspan="3" class="text-center">TOTAL</td>
-                                <td class="text-end" id="detailTotalHpp">—</td>
-                                <td class="text-end" id="detailTotalKasbon">—</td>
+                                <td colspan="3" class="text-center fw-bold">GRAND TOTAL</td>
+                                <td><div class="detail-currency-cell"><span class="detail-currency-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="detail-currency-value" id="detailTotalHpp">—</span></div></td>
+                                <td><div class="detail-currency-cell"><span class="detail-currency-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="detail-currency-value" id="detailTotalKasbon">—</span></div></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
             </div>
-            <div class="modal-footer" style="border-top:1px solid #bbf7d0;">
+            <div class="modal-footer" style="border-top:1px solid #bbf7d0; justify-content:space-between;">
+                <span class="text-muted" style="font-size:.85rem;">
+                    <i class="fas fa-list me-1"></i>
+                    <span id="detailItemCount">0</span> items found
+                </span>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
@@ -199,7 +206,9 @@
                                             data-no="{{ $jo->no_jo_tram }}"
                                             data-title="{{ $jo->title }}"
                                             data-tgl="{{ optional($jo->tgl_jo_tram)->format('Y-m-d') ?? '' }}"
-                                            data-port="{{ $jo->port->port_name ?? '—' }}">
+                                            data-port="{{ $jo->port->name_port ?? '—' }}"
+                            data-vessel="{{ $jo->vessel->vessel_name ?? '—' }}"
+                            data-customer="{{ $jo->customer->customer ?? '—' }}">
                                             {{ $jo->no_jo_tram }} — {{ $jo->title }}
                                         </option>
                                     @endforeach
@@ -231,6 +240,14 @@
                                         <div>
                                             <div class="jo-meta-label">Available CA</div>
                                             <div class="jo-meta-value" id="joSummaryKasbonCount">—</div>
+                                        </div>
+                                        <div>
+                                            <div class="jo-meta-label">Vessel</div>
+                                            <div class="jo-meta-value" id="joSummaryVessel">—</div>
+                                        </div>
+                                        <div class="col-span-2" style="grid-column:span 2;">
+                                            <div class="jo-meta-label">Customer</div>
+                                            <div class="jo-meta-value" id="joSummaryCustomer">—</div>
                                         </div>
                                     </div>
                                 </div>
@@ -447,10 +464,14 @@ function showKasbonDetail(kasbonId, idx) {
     $('#detailKasbonNo').text(kasbonId);
     $('#detailKasbonTgl').text(k.tgl_kasbon ?? '—');
     $('#detailKasbonTotal').text('IDR ' + formatNumber(k.total_kasbon));
-    $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-4 text-muted">
-        <i class="fas fa-circle-notch fa-spin me-2"></i> Loading items...</td></tr>`);
+    $('#detailItemsBody').html(`
+        <tr><td colspan="5" class="text-center py-4 text-muted">
+            <i class="fas fa-circle-notch fa-spin me-2"></i> Loading items...
+        </td></tr>
+    `);
     $('#detailTotalHpp').text('—');
     $('#detailTotalKasbon').text('—');
+    $('#detailItemCount').text('0');
     $('#modalKasbonDetail').modal('show');
 
     $.ajax({
@@ -464,25 +485,65 @@ function showKasbonDetail(kasbonId, idx) {
                     $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-3 text-muted">No items found</td></tr>`);
                     return;
                 }
-                let html = '', totalHpp = 0, totalKasbon = 0;
-                items.forEach((item, i) => {
+                // Group by category, Tax always last
+                const groups = {}, order = [];
+                items.forEach(function(item) {
+                    const cat = item.invoice_ctg || 'Uncategorized';
+                    if (!groups[cat]) {
+                        groups[cat] = [];
+                        if (cat !== 'Tax') order.unshift(cat);
+                        else order.push(cat);
+                    }
+                    groups[cat].push(item);
+                });
+                // ensure Tax is last
+                const taxIdx = order.indexOf('Tax');
+                if (taxIdx > -1 && taxIdx < order.length - 1) {
+                    order.splice(taxIdx, 1);
+                    order.push('Tax');
+                }
+
+                let html = '', totalHpp = 0, totalKasbon = 0, rowNo = 1;
+                items.forEach(item => {
                     totalHpp    += parseFloat(item.nilai_hpp_tram_item) || 0;
                     totalKasbon += parseFloat(item.nilai_kasbon) || 0;
-                    const isTax   = item.item_type === 'tax';
-                    const rowStyle = isTax ? 'style="background:#fffbea;"' : '';
-                    const ctgStyle = isTax ? 'style="color:#92400e;font-weight:600;"' : '';
-                    const typStyle = isTax ? 'style="color:#92400e;"' : '';
-                    html += `<tr class="detail-item-row" ${rowStyle}>
-                        <td class="text-center text-muted">${i + 1}</td>
-                        <td ${ctgStyle}>${item.invoice_ctg ?? '—'}</td>
-                        <td class="fw-semibold" ${typStyle}>${item.invoice_typ ?? '—'}</td>
-                        <td class="text-end">IDR ${formatNumber(item.nilai_hpp_tram_item)}</td>
-                        <td class="text-end">IDR ${formatNumber(item.nilai_kasbon)}</td>
-                    </tr>`;
+                });
+
+                order.forEach(function(category) {
+                    const catItems = groups[category];
+                    const rowspan  = catItems.length;
+                    const isTaxCat = category === 'Tax';
+
+                    catItems.forEach(function(item, catIndex) {
+                        const isTax    = (item.item_type || 'item') === 'tax';
+                        const rowStyle = isTax ? 'background:#fffbeb;' : '';
+                        const hppIsZero = isTax && parseFloat(item.nilai_hpp_tram_item) === 0;
+                        const hppDisplay = hppIsZero
+                            ? '<span class="text-muted" style="margin-left:auto;">—</span>'
+                            : `<div class="detail-currency-cell"><span class="detail-currency-label">IDR</span><span class="detail-currency-value">${formatNumber(item.nilai_hpp_tram_item)}</span></div>`;
+                        const kasbonDisplay = `<div class="detail-currency-cell"><span class="detail-currency-label">IDR</span><span class="detail-currency-value">${formatNumber(item.nilai_kasbon)}</span></div>`;
+
+                        const catCellStyle = isTaxCat
+                            ? 'font-weight:700;color:#1a1a1a;background:#fde68a;vertical-align:middle;text-align:center;'
+                            : 'font-weight:700;color:#1a1a1a;vertical-align:middle;text-align:center;';
+
+                        const categoryCell = catIndex === 0
+                            ? `<td rowspan="${rowspan}" style="${catCellStyle}">${category}</td>`
+                            : '';
+
+                        html += `<tr style="${rowStyle}">
+                            <td class="text-center text-muted" style="vertical-align:middle;">${rowNo++}</td>
+                            ${categoryCell}
+                            <td style="vertical-align:middle;color:#1a1a1a;">${item.invoice_typ ?? '—'}</td>
+                            <td style="vertical-align:middle;">${hppDisplay}</td>
+                            <td style="vertical-align:middle;">${kasbonDisplay}</td>
+                        </tr>`;
+                    });
                 });
                 $('#detailItemsBody').html(html);
-                $('#detailTotalHpp').text('IDR ' + formatNumber(totalHpp));
-                $('#detailTotalKasbon').text('IDR ' + formatNumber(totalKasbon));
+                $('#detailTotalHpp').text(formatNumber(totalHpp));
+                $('#detailTotalKasbon').text(formatNumber(totalKasbon));
+                $('#detailItemCount').text(items.length);
             } else {
                 $('#detailItemsBody').html(`<tr><td colspan="5" class="text-center py-3 text-muted">Failed to load items</td></tr>`);
             }
@@ -504,6 +565,8 @@ function populateJoSummary(idJoTram) {
     $('#joSummaryTitle').text($opt.data('title') || '—');
     $('#joSummaryDate').text($opt.data('tgl') || '—');
     $('#joSummaryPort').text($opt.data('port') || '—');
+    $('#joSummaryVessel').text($opt.data('vessel') || '—');
+    $('#joSummaryCustomer').text($opt.data('customer') || '—');
     $('#joSummaryKasbonCount').html('<i class="fas fa-circle-notch fa-spin" style="color:#10b981;font-size:.8rem;"></i>');
     $('#joSummaryWrapper').show();
     loadKasbonsByJo(idJoTram);

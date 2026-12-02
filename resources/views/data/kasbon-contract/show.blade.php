@@ -206,6 +206,41 @@
             box-shadow: 0 6px 20px rgba(49, 49, 49, 0.45);
             color: white;
         }
+
+        /* ===== JO ITEMS MODAL ===== */
+        #joItemsModal .modal-content {
+            border-radius: 12px;
+            border: none;
+        }
+        #joItemsModal .modal-header {
+            background: #d1fae5;
+            border-radius: 12px 12px 0 0;
+            border-bottom: none;
+        }
+        #joItemsModal table thead th {
+            background: #2c3e50;
+            color: white;
+            border-color: #2c3e50;
+            font-size: .85rem;
+            padding: 10px;
+        }
+        #joItemsModal table tbody td {
+            font-size: .875rem;
+            padding: 8px 10px;
+            vertical-align: middle;
+        }
+        #joItemsModal table tbody tr:hover {
+            background: #f0fdf4;
+        }
+        #joItemsModal tfoot td {
+            background: #f8f9fa;
+            font-weight: 700;
+            font-size: .875rem;
+            padding: 10px;
+        }
+        .jo-modal-currency { display:flex; align-items:center; gap:5px; }
+        .jo-modal-idr-label { background:#e9ecef; color:#495057; border:1px solid #ced4da; padding:.2rem .4rem; font-size:.72rem; border-radius:4px; min-width:36px; text-align:center; font-weight:600; white-space:nowrap; }
+        .jo-modal-idr-value { font-size:.88rem; font-weight:600; color:#2c3e50; flex:1; text-align:right; }
     </style>
 @endpush
 
@@ -284,13 +319,15 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            <a href="{{ route('jo-contract.show', $kasbonContract->joContract->id_jo_cont) }}"
-                                                target="_blank"
+                                            <button type="button" id="btnViewJoDetail"
+                                                data-jo-id="{{ $kasbonContract->joContract->id_jo_cont }}"
+                                                data-jo-no="{{ $kasbonContract->joContract->no_jo_cont }}"
+                                                data-jo-title="{{ $kasbonContract->joContract->title }}"
                                                 style="background:#2c3e50; color:#fff; border:none; border-radius:8px;
                                                     padding:8px 18px; font-size:.82rem; font-weight:600;
-                                                    display:flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; flex-shrink:0; text-decoration:none;">
-                                                <i class="fas fa-external-link-alt"></i> View JO Detail
-                                            </a>
+                                                    display:flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
+                                                <i class="fas fa-list-ul me-1"></i> View JO Detail
+                                            </button>
                                         </div>
                                         <div style="border-top:1px solid #d1fae5; margin:14px 0;"></div>
                                         <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px 24px;">
@@ -308,7 +345,7 @@
                                             <div>
                                                 <div class="jo-meta-label">Total Items</div>
                                                 <div class="jo-meta-value">
-                                                    {{ $kasbonContract->joContract->items->count() }} items
+                                                    {{ ($kasbonContract->joContract->items ? $kasbonContract->joContract->items->count() : 0) + ($kasbonContract->joContract->pajakItems ? $kasbonContract->joContract->pajakItems->count() : 0) }} items
                                                 </div>
                                             </div>
                                             <div>
@@ -321,9 +358,7 @@
                                             </div>
                                             <div>
                                                 <div class="jo-meta-label">Note</div>
-                                                <div class="jo-meta-value" style="font-size:.82rem; line-height:1.4; white-space:pre-wrap;">
-                                                    {{ $kasbonContract->joContract->note ?? '—' }}
-                                                </div>
+                                                <div class="jo-meta-value" style="font-size:.82rem; line-height:1.4; white-space:pre-wrap;">{{ trim($kasbonContract->joContract->note) ?: '—' }}</div>
                                             </div>
                                         </div>
                                     </div>
@@ -503,13 +538,33 @@
                                                 <td>
                                                     <div class="currency-group-cell">
                                                         <span class="currency-label-cell">IDR</span>
-                                                        <span class="value-cell">{{ number_format($joItem->hargajual_idr ?? 0, 2, ',', '.') }}</span>
+                                                        <span class="value-cell">
+                                                            @if($isTax)
+                                                                @if($item->joContractPajak && $item->joContractPajak->include_selling)
+                                                                    {{ number_format($item->joContractPajak->nominal_pajak ?? 0, 2, ',', '.') }}
+                                                                @else
+                                                                    0,00
+                                                                @endif
+                                                            @else
+                                                                {{ number_format($joItem->hargajual_idr ?? 0, 2, ',', '.') }}
+                                                            @endif
+                                                        </span>
                                                     </div>
                                                 </td>
                                                 <td>
                                                     <div class="currency-group-cell">
                                                         <span class="currency-label-cell">IDR</span>
-                                                        <span class="value-cell">{{ number_format($item->nilai_hpp_cont_item ?? 0, 2, ',', '.') }}</span>
+                                                        <span class="value-cell">
+                                                            @if($isTax)
+                                                                @if($item->joContractPajak && $item->joContractPajak->include_hpp)
+                                                                    {{ number_format($item->joContractPajak->nominal_pajak_hpp ?? 0, 2, ',', '.') }}
+                                                                @else
+                                                                    0,00
+                                                                @endif
+                                                            @else
+                                                                {{ number_format($item->nilai_hpp_cont_item ?? 0, 2, ',', '.') }}
+                                                            @endif
+                                                        </span>
                                                     </div>
                                                 </td>
                                                 <td>
@@ -541,7 +596,12 @@
                                         <td>
                                             <div class="currency-group-cell">
                                                 <span class="footer-currency-label">IDR</span>
-                                                <span class="value-cell fw-bold">{{ number_format($kasbonItems->sum(fn($i) => $i->joContractItem->hargajual_idr ?? 0), 2, ',', '.') }}</span>
+                                                <span class="value-cell fw-bold">{{ number_format($kasbonItems->sum(function($i) {
+                                                    if (($i->item_type ?? null) === 'tax') {
+                                                        return ($i->joContractPajak && $i->joContractPajak->include_selling) ? (float)$i->joContractPajak->nominal_pajak : 0;
+                                                    }
+                                                    return (float)(optional($i->joContractItem)->hargajual_idr ?? 0);
+                                                }), 2, ',', '.') }}</span>
                                             </div>
                                         </td>
                                         <td>
@@ -592,4 +652,164 @@
             </div>
         </div>
     </div>
+    {{-- ══════════════════════════════════════════════════════════ --}}
+    {{-- JO ITEMS MODAL                                            --}}
+    {{-- ══════════════════════════════════════════════════════════ --}}
+    <div class="modal fade" id="joItemsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content" style="border-radius:12px; border:none; box-shadow:0 20px 60px rgba(0,0,0,.15);">
+                <div class="modal-header"
+                    style="background:#d1fae5; border-radius:12px 12px 0 0; border-bottom:none; padding:1.25rem 1.5rem;">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" style="color:#2c3e50;">
+                            <i class="fas fa-list-ul me-2" style="color:#059669;"></i>JO Contract Items
+                        </h5>
+                        <small id="joItemsModalSubtitle"
+                            style="color:#6b7280; font-size:.8rem; display:block; margin-top:2px;"></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" style="padding:1.5rem; min-height:220px;">
+                    <div id="joItemsModalLoading" class="text-center py-5">
+                        <i class="fas fa-circle-notch fa-spin fa-2x" style="color:#10b981;"></i>
+                        <p class="mt-2 text-muted mb-0">Loading items...</p>
+                    </div>
+                    <div id="joItemsModalContent" style="display:none;">
+                        <div class="table-responsive">
+                            <table class="table table-bordered mb-0" style="font-size:.875rem;">
+                                <thead>
+                                    <tr>
+                                        <th style="width:42px; text-align:center;">No</th>
+                                        <th style="width:140px; text-align:center;">Category</th>
+                                        <th style="text-align:center;">Item</th>
+                                        <th style="width:170px; text-align:center;">Selling Price (IDR)</th>
+                                        <th style="width:160px; text-align:center;">HPP Ops (IDR)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="joItemsModalBody"></tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="3" style="text-align:center; font-weight:700;">GRAND TOTAL</td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalSell"></span></div></td>
+                                        <td><div class="jo-modal-currency"><span class="jo-modal-idr-label" style="background:#2c3e50;color:#fff;border-color:#2c3e50;">IDR</span><span class="jo-modal-idr-value" id="joItemsTotalHpp"></span></div></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="joItemsModalEmpty"
+                        style="display:none; text-align:center; padding:40px 20px; color:#6c757d;">
+                        <i class="fas fa-inbox fa-3x mb-3 d-block"></i>
+                        <p class="fw-bold mb-0">No items found for this JO Contract</p>
+                        <small>Items may not have been added yet.</small>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top:1px solid #d1fae5; padding:.75rem 1.5rem;">
+                    <small id="joItemsModalCount" class="text-muted me-auto"></small>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 @endsection
+
+@push('scripts')
+<script>
+$(function() {
+    // ═══════════════════════════════════════════
+    // HELPERS
+    // ═══════════════════════════════════════════
+    function formatNumber(num) {
+        if (isNaN(num) || num === null) return '0,00';
+        return parseFloat(num).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // ═══════════════════════════════════════════
+    // RENDER JO ITEMS MODAL
+    // ═══════════════════════════════════════════
+    function renderJoItemsModal(items) {
+            $('#joItemsModalLoading').hide();
+            if (!items || !items.length) { $('#joItemsModalEmpty').show(); return; }
+
+            // Group by category, Tax always last
+            const groups = {}, order = [];
+            items.forEach(function(item) {
+                const isTax = item.item_type === 'tax';
+                const cat   = isTax ? 'Tax' : (item.invoice_ctg || 'Uncategorized');
+                if (!groups[cat]) { groups[cat] = []; if (cat !== 'Tax') order.unshift(cat); else order.push(cat); }
+                groups[cat].push(item);
+            });
+            const tIdx = order.indexOf('Tax');
+            if (tIdx > -1 && tIdx < order.length - 1) { order.splice(tIdx, 1); order.push('Tax'); }
+
+            let rows = '', totalHpp = 0, totalSell = 0, rowNo = 1;
+            items.forEach(i => { totalHpp += parseFloat(i.hpp_ops||0); totalSell += parseFloat(i.hargajual_idr||0); });
+
+            order.forEach(function(category) {
+                const catItems  = groups[category];
+                const rowspan   = catItems.length;
+                const isTaxCat  = category === 'Tax';
+                catItems.forEach(function(item, catIndex) {
+                    const isTax  = item.item_type === 'tax';
+                    const hpp    = parseFloat(item.hpp_ops || 0);
+                    const sell   = parseFloat(item.hargajual_idr || 0);
+                    const rowStyle    = isTax ? 'background:#fffbeb;' : '';
+                    const catCellStyle = isTaxCat
+                        ? 'font-weight:700;color:#1a1a1a;background:#fef3c7;vertical-align:middle;text-align:center;'
+                        : 'font-weight:700;color:#1a1a1a;vertical-align:middle;text-align:center;';
+                    const categoryCell = catIndex === 0
+                        ? `<td rowspan="${rowspan}" style="${catCellStyle}">${category}</td>` : '';
+                    const sellDisp = `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(sell)}</span></div>`;
+                    const hppDisp  = (isTax && hpp === 0)
+                        ? '<span class="text-muted" style="display:block;text-align:center;">—</span>'
+                        : `<div class="jo-modal-currency"><span class="jo-modal-idr-label">IDR</span><span class="jo-modal-idr-value">${formatNumber(hpp)}</span></div>`;
+                    rows += `<tr style="${rowStyle}">
+                        <td style="text-align:center;vertical-align:middle;">${rowNo++}</td>
+                        ${categoryCell}
+                        <td style="vertical-align:middle;color:#1a1a1a;">${item.invoice_typ || item.id_jo_cont_item || '—'}</td>
+                        <td style="vertical-align:middle;">${sellDisp}</td>
+                        <td style="vertical-align:middle;">${hppDisp}</td>
+                    </tr>`;
+                });
+            });
+            $('#joItemsModalBody').html(rows);
+            $('#joItemsTotalSell').text(formatNumber(totalSell));
+            $('#joItemsTotalHpp').text(formatNumber(totalHpp));
+            $('#joItemsModalCount').text(items.length + ' item' + (items.length !== 1 ? 's' : '') + ' found');
+            $('#joItemsModalContent').show();
+        }
+
+    // ═══════════════════════════════════════════
+    // VIEW JO DETAIL BUTTON
+    // ═══════════════════════════════════════════
+    $('#btnViewJoDetail').on('click', function() {
+        const joId    = $(this).data('jo-id');
+        const joNo    = $(this).data('jo-no');
+        const joTitle = $(this).data('jo-title');
+
+        $('#joItemsModalSubtitle').text(joNo + (joTitle ? ' — ' + joTitle : ''));
+        $('#joItemsModalLoading').show();
+        $('#joItemsModalContent').hide();
+        $('#joItemsModalEmpty').hide();
+        $('#joItemsModal').modal('show');
+
+        $.ajax({
+            url: '{{ route("kasbon-contract.jo-items.get") }}',
+            method: 'GET',
+            data: { id_jo_cont: joId },
+            success: function(res) {
+                if (res && res.success && res.data) {
+                    renderJoItemsModal(res.data);
+                } else {
+                    renderJoItemsModal([]);
+                }
+            },
+            error: function() {
+                renderJoItemsModal([]);
+            }
+        });
+    });
+});
+</script>
+@endpush

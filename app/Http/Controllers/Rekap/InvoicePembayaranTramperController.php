@@ -50,6 +50,7 @@ class InvoicePembayaranTramperController extends Controller
                 'id'           => $inv->id_invoice_tramper,
                 'no_invoice'   => $inv->no_invoice,
                 'no_jo'        => $inv->joTramper?->no_jo_tram ?? $inv->no_jo,
+                'jo_title'     => $inv->joTramper?->title ?? '-',
                 'id_jo_tram'   => $inv->id_jo_tram,
                 'customer'     => $inv->joTramper?->customer?->customer ?? $inv->to_customer ?? '-',
                 'tgl_invoice'  => $inv->tgl_invoice,
@@ -202,12 +203,25 @@ class InvoicePembayaranTramperController extends Controller
                     $invItem = InvoicePembayaranTramperItem::where('id_invoice_tramper', $invoice->id_invoice_tramper)
                         ->where('id_invoice_tramper_item', $itemId)->first();
                     if (!$invItem) continue;
+                    $oldNominal = (float) ($invItem->nominal_invoice ?? 0);
+                    $oldCoaId   = $invItem->id_md_chart_of_account;
+                    $newNominal = (float) str_replace(['.', ','], ['', '.'], $data['nominal_invoice'] ?? 0);
+                    $newCoaId   = $data['id_md_chart_of_account'] ?? null;
                     $invItem->update([
-                        'nominal_invoice'        => (float) str_replace(['.', ','], ['', '.'], $data['nominal_invoice'] ?? 0),
-                        'id_md_chart_of_account' => $data['id_md_chart_of_account'] ?? null,
+                        'nominal_invoice'        => $newNominal,
+                        'id_md_chart_of_account' => $newCoaId,
                         'is_reimbursement'       => isset($data['is_reimbursement']) ? 1 : 0,
                         'deskripsi'              => $data['deskripsi'] ?? null,
                     ]);
+                    // Sinkronisasi COA: Invoice = uang masuk → increment
+                    if ($oldCoaId !== $newCoaId) {
+                        if ($oldCoaId && $oldNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoaId)->decrement('current_balance', $oldNominal);
+                        if ($newCoaId && $newNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $newNominal);
+                    } elseif ($newCoaId) {
+                        $diff = $newNominal - $oldNominal;
+                        if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $diff);
+                        elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->decrement('current_balance', abs($diff));
+                    }
                 }
             }
             DB::commit();
@@ -263,12 +277,25 @@ class InvoicePembayaranTramperController extends Controller
                 $item = InvoicePembayaranTramperItem::where('id_invoice_tramper', $invoice->id_invoice_tramper)
                     ->where('id_invoice_tramper_item', $itemData['id_invoice_tramper_item'])->first();
                 if (!$item) continue;
+                $oldNominal = (float) ($item->nominal_invoice ?? 0);
+                $oldCoaId   = $item->id_md_chart_of_account;
+                $newNominal = (float) ($itemData['nominal_invoice'] ?? 0);
+                $newCoaId   = $itemData['id_md_chart_of_account'] ?: null;
                 $item->update([
-                    'nominal_invoice'        => (float) ($itemData['nominal_invoice'] ?? 0),
+                    'nominal_invoice'        => $newNominal,
                     'nominal_invoice_usd'    => (float) ($itemData['nominal_invoice_usd'] ?? 0),
-                    'id_md_chart_of_account' => $itemData['id_md_chart_of_account'] ?: null,
+                    'id_md_chart_of_account' => $newCoaId,
                     'is_reimbursement'       => (bool) ($itemData['is_reimbursement'] ?? false),
                 ]);
+                // Sinkronisasi COA: Invoice = uang masuk → increment
+                if ($oldCoaId !== $newCoaId) {
+                    if ($oldCoaId && $oldNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoaId)->decrement('current_balance', $oldNominal);
+                    if ($newCoaId && $newNominal > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $newNominal);
+                } elseif ($newCoaId) {
+                    $diff = $newNominal - $oldNominal;
+                    if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->increment('current_balance', $diff);
+                    elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $newCoaId)->decrement('current_balance', abs($diff));
+                }
             }
             DB::commit();
             return response()->json(['success' => true, 'message' => 'Item saved successfully!']);
@@ -280,9 +307,93 @@ class InvoicePembayaranTramperController extends Controller
 
     public function destroy($id)
     {
-        $invoice = InvoicePembayaranTramper::findOrFail($id);
-        $invoice->delete();
+        $invoice = InvoicePembayaranTramper::with('items')->findOrFail($id);
+        DB::beginTransaction();
+        try {
+            foreach ($invoice->items as $item) {
+                if ($item->id_md_chart_of_account && $item->nominal_invoice > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $item->id_md_chart_of_account)
+                        ->decrement('current_balance', (float) $item->nominal_invoice);
+                }
+            }
+            $invoice->delete();
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->route('invoice-tramper.index')->with('error', 'Failed to delete: ' . $e->getMessage());
+        }
         return redirect()->route('invoice-tramper.index')->with('success', 'Invoice Tramper successfully deleted.');
+    }
+
+
+    public function syncItems(Request $request, $id)
+    {
+        try {
+            DB::beginTransaction();
+            $invoice = InvoicePembayaranTramper::with(['items', 'joTramper.items', 'joTramper.pajakItems'])->findOrFail($id);
+            $jo = $invoice->joTramper;
+            if (!$jo) return response()->json(['success' => false, 'message' => 'JO not found'], 404);
+
+            // Current item FKs in invoice
+            $existingItemIds = $invoice->items->where('item_type', 'item')->pluck('id_jo_tram_item')->filter()->values()->toArray();
+            $existingPajakIds = $invoice->items->where('item_type', 'tax')->pluck('id_jo_tram_pajak')->filter()->values()->toArray();
+
+            // JO item FKs
+            $joItemIds  = $jo->items->pluck('id_jo_tram_item')->values()->toArray();
+            $joPajakIds = $jo->pajakItems->pluck('id_jo_tram_pajak')->values()->toArray();
+
+            $added = 0; $removed = 0;
+
+            // Add new JO items not yet in invoice
+            foreach ($jo->items as $joItem) {
+                if (!in_array($joItem->id_jo_tram_item, $existingItemIds)) {
+                    InvoicePembayaranTramperItem::create([
+                        'id_invoice_tramper' => $invoice->id_invoice_tramper,
+                        'id_jo_tram_item'    => $joItem->id_jo_tram_item,
+                        'item_type'          => 'item',
+                        'nominal_invoice'    => 0,
+                        'is_reimbursement'   => false,
+                    ]);
+                    $added++;
+                }
+            }
+            // Add new tax items not yet in invoice
+            foreach ($jo->pajakItems as $pajak) {
+                if (!in_array($pajak->id_jo_tram_pajak, $existingPajakIds)) {
+                    InvoicePembayaranTramperItem::create([
+                        'id_invoice_tramper' => $invoice->id_invoice_tramper,
+                        'id_jo_tram_pajak'   => $pajak->id_jo_tram_pajak,
+                        'item_type'          => 'tax',
+                        'nominal_invoice'    => $pajak->nominal_pajak ?? 0,
+                        'is_reimbursement'   => false,
+                        'deskripsi'          => $pajak->nama_pajak,
+                    ]);
+                    $added++;
+                }
+            }
+            // Remove invoice items whose JO item/pajak no longer exists
+            foreach ($invoice->items as $invItem) {
+                if ($invItem->item_type === 'item' && $invItem->id_jo_tram_item && !in_array($invItem->id_jo_tram_item, $joItemIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+                if ($invItem->item_type === 'tax' && $invItem->id_jo_tram_pajak && !in_array($invItem->id_jo_tram_pajak, $joPajakIds)) {
+                    if ($invItem->id_md_chart_of_account && (float)$invItem->nominal_invoice > 0) {
+                        ChartOfAccount::where('id_md_chart_of_account', $invItem->id_md_chart_of_account)->decrement('current_balance', (float)$invItem->nominal_invoice);
+                    }
+                    $invItem->delete(); $removed++;
+                }
+            }
+
+            DB::commit();
+            return response()->json(['success' => true, 'added' => $added, 'removed' => $removed,
+                'message' => "Sync complete: {$added} item(s) added, {$removed} item(s) removed."]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => 'Sync failed: ' . $e->getMessage()], 500);
+        }
     }
 
     public function getJoInfoCreate(Request $request) { return $this->getJoInfo($request, null); }
@@ -298,9 +409,14 @@ class InvoicePembayaranTramperController extends Controller
         $items = $jo->items->map(fn($i) => [
             'category' => $i->invoice?->invoice_ctg ?? '-',
             'name'     => $i->invoice?->invoice_typ ?? '-',
-            'sell_idr' => number_format($i->hargajual_idr ?? 0, 2, ',', '.'),
-            'pend_idr' => number_format($i->pendapatan_idr ?? 0, 2, ',', '.'),
-            'pend_usd' => number_format($i->pendapatan_usd ?? 0, 2, ',', '.'),
+            'sell_idr'  => number_format($i->hargajual_idr ?? 0, 2, ',', '.'),
+            'sell_raw'  => (float) ($i->hargajual_idr ?? 0),
+            'pend_idr'  => number_format($i->pendapatan_idr ?? 0, 2, ',', '.'),
+            'pend_raw'  => (float) ($i->pendapatan_idr ?? 0),
+            'pend_usd'  => number_format($i->pendapatan_usd ?? 0, 2, ',', '.'),
+            'pend_usd_raw' => (float) ($i->pendapatan_usd ?? 0),
+            'hpp'       => number_format($i->hpp_ops ?? 0, 2, ',', '.'),
+            'hpp_raw'   => (float) ($i->hpp_ops ?? 0),
             'kurs_usd' => $i->kurs_usd ? number_format($i->kurs_usd, 0, ',', '.') : null,
             'note'     => $i->note ?? null,
         ]);
@@ -314,7 +430,7 @@ class InvoicePembayaranTramperController extends Controller
         $kasbons = KasbonTramper::with('items')
             ->where('id_jo_tram', $joId)->get();
         $kasbonList = $kasbons->map(fn($k) => [
-            'nomor'  => $k->nomor ?? $k->id_kasbon_tram ?? '-',
+            'no_ca'  => $k->id_kasbon_tram ?? '-',
             'tgl'    => $k->tgl_kasbon ? $k->tgl_kasbon->format('d M Y') : '-',
             'status' => $k->ca_release_status ?? '-',
             'total'  => number_format($k->items->sum('total_kasbon'), 2, ',', '.'),

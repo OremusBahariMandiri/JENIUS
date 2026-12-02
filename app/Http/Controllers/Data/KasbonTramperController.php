@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use App\Models\Data\LpjKasbonTramper;
 use App\Models\Data\LpjTramper;
+use App\Models\Data\LpjTramperItem;
 use App\Traits\LogsActivity;
 
 class KasbonTramperController extends Controller
@@ -567,6 +568,30 @@ class KasbonTramperController extends Controller
                                 'total_kasbon'        => $totalKasbon,
                             ]);
                         }
+                    }
+                }
+            }
+
+            // ── Sync LPJ amount_lpj jika kasbon item nilainya berubah ──
+            if ($existing) {
+                $lpjItems = LpjTramperItem::where('id_kasbon_tram_item', $existing->id_kasbon_tram_item)->get();
+                foreach ($lpjItems as $lpjItem) {
+                    $currentLpj = (float) $lpjItem->amount_lpj;
+                    $cap        = $nilaiKasbon; // LPJ tidak boleh melebihi nilai kasbon yang baru
+
+                    if ($currentLpj > $cap) {
+                        $diff = $currentLpj - $cap;
+                        // kembalikan selisih ke saldo COA
+                        if ($lpjItem->id_md_chart_of_account && $diff > 0) {
+                            \App\Models\Master\ChartOfAccount::where('id_md_chart_of_account', $lpjItem->id_md_chart_of_account)
+                                ->increment('current_balance', $diff);
+                        }
+                        $lpjItem->update(['amount_lpj' => $cap]);
+                        Log::info('LpjItem synced after CA bulkSave', [
+                            'id_lpj_tram_item'   => $lpjItem->id_lpj_tram_item,
+                            'old_amount_lpj'     => $currentLpj,
+                            'new_amount_lpj'     => $cap,
+                        ]);
                     }
                 }
             }
@@ -1299,21 +1324,40 @@ class KasbonTramperController extends Controller
                 return response()->json(['success' => false, 'message' => 'id_jo_tram is required'], 422);
             }
 
+            // Regular items
             $items = JoTramperItem::where('id_jo_tram', $idJoTram)
                 ->with('invoice')
                 ->get()
                 ->map(function ($item) {
                     return [
                         'id_jo_tram_item' => $item->id_jo_tram_item,
+                        'id_jo_tram_pajak'=> null,
+                        'item_type'       => 'item',
                         'text'            => $item->invoice ? $item->invoice->invoice_typ : $item->id_jo_tram_item,
                         'invoice_typ'     => $item->invoice ? $item->invoice->invoice_typ : null,
                         'invoice_ctg'     => $item->invoice ? $item->invoice->invoice_ctg : null,
-                        'hpp_ops'         => (float)$item->hpp_ops,
-                        'hargajual_idr'   => (float)$item->hargajual_idr,
+                        'hpp_ops'         => (float) $item->hpp_ops,
+                        'hargajual_idr'   => (float) $item->hargajual_idr,
                     ];
                 });
 
-            return response()->json(['success' => true, 'data' => $items]);
+            // Append tax rows
+            $pajakItems = \App\Models\Data\JoTramperPajak::where('id_jo_tram', $idJoTram)
+                ->get()
+                ->map(function ($p) {
+                    return [
+                        'id_jo_tram_item' => null,
+                        'id_jo_tram_pajak'=> $p->id_jo_tram_pajak,
+                        'item_type'       => 'tax',
+                        'text'            => $p->nama_pajak,
+                        'invoice_typ'     => $p->nama_pajak . ' (' . number_format($p->persentase, 2) . '%)',
+                        'invoice_ctg'     => 'Tax',
+                        'hpp_ops'         => (float) $p->nominal_pajak_hpp,
+                        'hargajual_idr'   => (float) $p->nominal_pajak,
+                    ];
+                });
+
+            return response()->json(['success' => true, 'data' => $items->concat($pajakItems)->values()]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Error retrieving JO tramper items: ' . $e->getMessage()], 500);
         }

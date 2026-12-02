@@ -122,7 +122,7 @@
                         <!-- Current Balance -->
                         <div class="col-md-6 mb-3">
                             <label class="text-muted small text-uppercase mb-2">Current Balance</label>
-                            @php $actualBalance = $account->opening_balance + $account->current_balance; @endphp
+                            @php $actualBalance = $account->current_balance; @endphp
                             <p class="mb-0 fw-bold fs-5 {{ $actualBalance >= 0 ? 'text-success' : 'text-danger' }}">
                                 Rp {{ number_format($actualBalance, 2, ',', '.') }}
                             </p>

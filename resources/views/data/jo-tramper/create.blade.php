@@ -260,6 +260,10 @@
             font-size: 0.95rem;
         }
 
+        .currency-group-cell { display: flex; align-items: center; gap: 5px; }
+        .currency-label-cell { background-color: #e9ecef; color: #495057; border: 1px solid #ced4da; padding: 0.2rem 0.5rem; font-size: 0.78rem; border-radius: 4px; min-width: 42px; text-align: center; font-weight: 600; white-space: nowrap; }
+        .value-cell { flex: 1; text-align: right; font-weight: 600; font-size: 0.88rem; color: #2c3e50; }
+
         .currency-group-footer {
             display: flex;
             align-items: center;
@@ -1136,11 +1140,11 @@
             newRow.innerHTML = `
                 <td class="item-number-cell">${globalItemNumber}</td>
                 <td class="category-cell">${categoryEl.value}</td>
-                <td>${itemEl.options[itemEl.selectedIndex].text}</td>
-                <td>${idr > 0 ? formatNumber(idr) : '-'}</td>
-                <td>${usd > 0 ? formatNumber(usd) : '-'}</td>
-                <td>${hpp > 0 ? formatNumber(hpp) : '-'}</td>
-                <td>${formatNumber(hargaJual)}</td>
+                <td class="item-text-cell text-start"><span class="fw-semibold" style="color:#2c3e50;">${itemEl.options[itemEl.selectedIndex].text}</span></td>
+                <td><div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">${idr > 0 ? formatNumber(idr) : '0,00'}</span></div></td>
+                <td><div class="currency-group-cell"><span class="currency-label-cell">USD</span><span class="value-cell">${usd > 0 ? formatNumber(usd) : '0,00'}</span></div></td>
+                <td><div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">${hpp > 0 ? formatNumber(hpp) : '0,00'}</span></div></td>
+                <td><div class="currency-group-cell"><span class="currency-label-cell">IDR</span><span class="value-cell">${formatNumber(hargaJual)}</span></div></td>
                 <td class="text-center">
                     <button type="button" class="btn btn-danger btn-sm btn-remove-row" onclick="removeItem(this)">
                         <i class="fas fa-trash"></i>

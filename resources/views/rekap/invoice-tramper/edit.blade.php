@@ -211,7 +211,7 @@
                             data-customer="{{ $jo->customer?->customer ?? '' }}"
                             
                             {{ $invoice->id_jo_tram == $jo->id_jo_tram ? 'selected' : '' }}>
-                            {{ $jo->no_jo_tram }}
+                            {{ $jo->no_jo_tram }}{{ $jo->title ? ' - '.$jo->title : '' }}
                         </option>
                     @endforeach
                 </select>
@@ -230,10 +230,7 @@
                 <label class="form-label fw-semibold">Customer</label>
                 <input type="text" id="hdrToCustomer" class="form-control" value="{{ $invoice->to_customer }}" readonly style="background:#e9ecef;">
             </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold">Contract No</label>
-                <input type="text" id="hdrContractNo" class="form-control" value="{{ $invoice->contract_no }}" readonly style="background:#e9ecef;">
-            </div>
+
             <div class="col-md-6">
                 <label class="form-label fw-semibold">Invoice Date</label>
                 <input type="date" id="hdrTglInvoice" class="form-control" value="{{ $invoice->tgl_invoice?->format('Y-m-d') }}">
@@ -388,6 +385,7 @@
             <button type="button" class="btn btn-sm btn-danger" id="btnResetAllItems">
                 <i class="fas fa-trash-alt me-1"></i> Reset All Items
             </button>
+
         </div>
     </div>
     <div class="card-body p-4">
@@ -424,27 +422,39 @@
                     </div>
                 </div>
             </div>
+            {{-- Kurs Info Box --}}
+            <div id="kursInfoBox" class="mb-3 p-3 rounded-3 d-none" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+                <div class="d-flex align-items:center gap-2">
+                    <span style="background:#059669;color:#fff;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:700;">
+                        <i class="fas fa-dollar-sign me-1"></i>Rate: IDR <span id="kursInfoValue">0</span>
+                    </span>
+                    <small class="text-muted" id="kursInfoTgl"></small>
+                    <small class="text-info ms-2"><i class="fas fa-info-circle me-1"></i>Exchange rate is set. Fill in USD to auto-calculate IDR, or fill IDR directly.</small>
+                </div>
+            </div>
+            <div id="kursWarningBox" class="mb-3 p-3 rounded-3 d-none" style="background:#fef3c7;border:1px solid #fde68a;">
+                <small class="fw-semibold" style="color:#b45309;"><i class="fas fa-exclamation-triangle me-1"></i>Exchange rate not set. Click <strong>Exchange Rate</strong> button to configure it before entering a USD amount.</small>
+            </div>
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label fw-bold" style="color:#1e40af;font-size:.875rem;">
-                        Nominal Invoice (USD)
-                    </label>
-                    <div class="currency-group">
-                        <span class="currency-label">USD</span>
-                        <input type="text" id="inputNominalInvoiceUsd" class="form-control currency-input" placeholder="0,00" autocomplete="off">
-                    </div>
-                    <div id="kursInfoBox" class="validate-hint" style="display:none;"></div>
-                    <div id="kursWarningBox" class="validate-hint hint-warn" style="display:none;">No exchange rate set. IDR will not be auto-calculated.</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-bold" style="color:#1e40af;font-size:.875rem;">
-                        Nominal Invoice (IDR) <span style="color:#dc3545;">*</span>
+                        Invoice Amount (IDR) <span style="color:#dc3545;">*</span>
                     </label>
                     <div class="currency-group">
                         <span class="currency-label">IDR</span>
                         <input type="text" id="inputNominalInvoice" class="form-control currency-input" placeholder="0,00" autocomplete="off">
                     </div>
                     <div class="validate-hint hint-info" id="inputNominalHint"></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold" style="color:#1e40af;font-size:.875rem;">
+                        Invoice Amount (USD)
+                        <small class="fw-normal text-muted ms-1">— or fill IDR on the left</small>
+                    </label>
+                    <div class="currency-group">
+                        <span class="currency-label" style="background:#0369a1;">USD</span>
+                        <input type="text" id="inputNominalInvoiceUsd" class="form-control currency-input" placeholder="0.00" autocomplete="off">
+                    </div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold" style="color:#1e40af;font-size:.875rem;">Chart of Account</label>
@@ -568,9 +578,9 @@
         <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
             <div class="modal-header border-0 pb-0" style="background:linear-gradient(135deg,#0369a1,#0284c7);color:#fff;">
                 <h5 class="modal-title fw-bold mb-0"><i class="fas fa-dollar-sign me-2"></i>Exchange Rate</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body p-4 pt-3">
                 <div class="mb-3">
                     <label class="form-label fw-bold" style="color:#1e40af;font-size:.875rem;">Rate (IDR per 1 USD)</label>
                     <div class="currency-group">
@@ -596,14 +606,14 @@
 <div class="modal fade" id="editAllModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg" style="max-width:720px;">
         <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
-            <div class="modal-header border-0 pb-0" style="background:linear-gradient(135deg,#1e40af,#2563eb);color:#fff;padding:1rem 1.5rem;">
+            <div class="modal-header border-0" style="background-color:#d1fae5;color:#065f46;padding:1rem 1.5rem;">
                 <div>
-                    <h5 class="modal-title fw-bold mb-0"><i class="fas fa-pen-to-square me-2"></i>Edit All Items</h5>
-                    <div style="font-size:.8rem;opacity:.85;margin-top:2px;">Edit invoice nominal for all items at once</div>
+                    <h5 class="modal-title fw-bold mb-0" style="color:#065f46;"><i class="fas fa-pen-to-square me-2"></i>Edit All Items</h5>
+                    <div style="font-size:.8rem;color:#059669;margin-top:2px;">Edit invoice nominal for all items at once</div>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body p-4 pt-3">
                 <div class="row g-2 mb-3">
                     <div class="col-6">
                         <button type="button" class="btn btn-outline-success btn-sm fw-semibold w-100" id="btnCopyFromSellIdr">
@@ -711,11 +721,14 @@ function updateKursModalBadge() {
 function updateKursInfoBox() {
     const k = getCurrentKurs();
     if (k > 0) {
-        $('#kursInfoBox').show().html('<i class="fas fa-info-circle me-1" style="color:#0369a1;"></i>Rate: IDR ' + fmtNum2(k) + ' — IDR will be auto-calculated.');
-        $('#kursWarningBox').hide();
+        $('#kursInfoValue').text(fmtNum2(k));
+        const tgl = $('#hdrTglKursInvoice').val() || '';
+        $('#kursInfoTgl').text(tgl ? tgl : '');
+        $('#kursInfoBox').removeClass('d-none');
+        $('#kursWarningBox').addClass('d-none');
     } else {
-        $('#kursInfoBox').hide();
-        $('#kursWarningBox').show();
+        $('#kursInfoBox').addClass('d-none');
+        $('#kursWarningBox').removeClass('d-none');
     }
 }
 
@@ -753,16 +766,38 @@ $('#btnSaveKurs').on('click', function() {
     });
 });
 
-/* USD → IDR auto-calc on USD input change */
-$(document).on('input', '#inputNominalInvoiceUsd', function() {
-    const k = getCurrentKurs();
-    if (k <= 0) return;
-    const usd = parseRupiah($(this).val());
-    if (usd > 0) {
-        const idr = usd * k;
-        $('#inputNominalInvoice').val(formatRupiah(idr.toFixed(2).replace('.',',')));
-    }
-});
+// ── Bidirectional input logic ──
+    var _suppressIdrLock = false;
+    $('#inputNominalInvoice').on('input', function() {
+        if (_suppressIdrLock) return;
+        const idrVal = parseRupiah($(this).val());
+        if (idrVal > 0) {
+            $('#inputNominalInvoiceUsd').val('').prop('readonly', true)
+                .css({'background':'#e9ecef','color':'#6c757d'});
+        } else {
+            $('#inputNominalInvoiceUsd').prop('readonly', false).css({'background':'','color':''});
+        }
+    });
+
+    $('#inputNominalInvoiceUsd').on('input', function() {
+        const usdVal = parseRupiah($(this).val());
+        if (usdVal > 0) {
+            const kursRate = getCurrentKurs();
+            if (kursRate > 0) {
+                const autoIdr = usdVal * kursRate;
+                $('#inputNominalInvoice').val(formatRupiah(autoIdr.toFixed(2).replace('.',',')))
+                    .prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+                $('#inputNominalInvoice').closest('.currency-group').find('.currency-label')
+                    .css({'background':'#6c757d'});
+            } else {
+                $('#inputNominalInvoice').val('').prop('readonly', true)
+                    .css({'background':'#fff3cd','color':'#856404'});
+            }
+        } else {
+            $('#inputNominalInvoice').prop('readonly', false).css({'background':'','color':''});
+            $('#inputNominalInvoice').closest('.currency-group').find('.currency-label').css({'background':'','color':''});
+        }
+    });
 
 /* CONFIRM MODAL */
 function showConfirm({title, desc, okLabel='Yes, proceed', okClass='btn-danger', iconClass='danger'}, cb) {
@@ -942,9 +977,29 @@ function openInputCard(index) {
     $('#infoSellUsd').text(item.sell_usd > 0 ? fmtNum2(item.sell_usd) : '-');
     const nomVal    = parseFloat(item.nominal_invoice) || 0;
     const nomUsdVal = parseFloat(item.nominal_invoice_usd) || 0;
-    $('#inputNominalInvoice').val(nomVal > 0 ? formatRupiah(nomVal.toString().replace('.',',')) : '');
-    $('#inputNominalInvoiceUsd').val(nomUsdVal > 0 ? formatRupiah(nomUsdVal.toFixed(2).replace('.',',')) : '');
-    $('#inputNominalHint').text('').removeClass();
+    const kursRate  = getCurrentKurs();
+    // Determine mode based on saved values
+    _suppressIdrLock = true;
+    if (nomUsdVal > 0) {
+        // USD mode: item was saved in USD → USD editable, IDR auto (readonly)
+        $('#inputNominalInvoiceUsd').val(nomUsdVal.toFixed(2).replace('.',',')).prop('readonly', false).css({'background':'','color':''});
+        $('#inputNominalInvoice').val(nomVal > 0 ? formatRupiah(nomVal.toFixed(2).replace('.',',')) : '').prop('readonly', true)
+            .css({'background':'#e9ecef','color':'#6c757d'});
+        $('#inputNominalInvoice').closest('.currency-group').find('.currency-label').css({'background':'#6c757d'});
+    } else if (nomVal > 0) {
+        // IDR mode: item was saved in IDR → IDR editable, USD locked
+        $('#inputNominalInvoice').val(formatRupiah(nomVal.toFixed(2).replace('.',','))).prop('readonly', false)
+            .css({'background':'','color':''});
+        $('#inputNominalInvoice').closest('.currency-group').find('.currency-label').css({'background':'', 'color':''});
+        $('#inputNominalInvoiceUsd').val('').prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+    } else {
+        // Both 0 (unfilled): leave BOTH open so user can choose IDR or USD
+        $('#inputNominalInvoice').val('').prop('readonly', false).css({'background':'','color':''});
+        $('#inputNominalInvoice').closest('.currency-group').find('.currency-label').css({'background':'', 'color':''});
+        $('#inputNominalInvoiceUsd').val('').prop('readonly', false).css({'background':'','color':''});
+        $('#inputNominalInvoiceUsd').closest('.currency-group').find('.currency-label').css({'background':'', 'color':''});
+    }
+    _suppressIdrLock = false;
     updateKursInfoBox();
     $('#inputCoa').val(item.id_md_chart_of_account || '').trigger('change');
     $('#inputIsReimbursement').prop('checked', !!item.is_reimbursement);
@@ -953,7 +1008,7 @@ function openInputCard(index) {
     const card = document.getElementById('inputItemCard');
     card.classList.add('active');
     card.scrollIntoView({behavior:'smooth', block:'nearest'});
-    setTimeout(() => $('#inputNominalInvoice').focus(), 200);
+    setTimeout(() => { if (nomUsdVal > 0) { $('#inputNominalInvoiceUsd').focus(); } else { $('#inputNominalInvoice').focus(); } }, 200);
 }
 
 /* CLOSE INPUT CARD */
@@ -1083,93 +1138,160 @@ $('#btnResetAllItems').on('click', function() {
 /* ── EDIT ALL ITEMS ── */
 $('#btnEditAllItems').on('click', function() {
     if (!invoiceItems.length) return;
-    let rows = '';
     const coaOptions = coaList.map(c => `<option value="${c.id}">${c.no} — ${c.name}</option>`).join('');
-    invoiceItems.forEach(function(item, index) {
-        const isTax      = item.item_type === 'tax';
-        const catLabel   = isTax ? 'Tax' : (item.invoice_ctg || '-');
-        const catBg      = isTax ? '#b45309' : '#2c3e50';
-        const rowBg      = isTax ? '#fffbeb' : '#f8fafc';
-        const rowBorder  = isTax ? '#fde68a' : '#e2e8f0';
-        const persenBadge = (isTax && item.persen_pajak) ? `<small class="text-muted ms-1">(${item.persen_pajak}%)</small>` : '';
-        const nomVal     = parseFloat(item.nominal_invoice) || 0;
-        const nomUsdVal  = parseFloat(item.nominal_invoice_usd) || 0;
-        const valStr     = nomVal > 0 ? formatRupiah(nomVal.toFixed(2).replace('.',',')) : '';
-        const valUsdStr  = nomUsdVal > 0 ? formatRupiah(nomUsdVal.toFixed(2).replace('.',',')) : '';
-        const sellIdr    = parseFloat(item.sell_idr) || 0;
-        const sellUsd    = parseFloat(item.sell_usd) || 0;
-        const selCoaId   = item.id_md_chart_of_account || '';
-        const isReimb    = item.is_reimbursement ? 'checked' : '';
-
-        rows += `
-        <div class="edit-all-row mb-3 rounded-3 border overflow-hidden" style="border-color:${rowBorder};">
-            <!-- Header item -->
-            <div class="d-flex align-items-center gap-2 px-3 py-2" style="background:${catBg}10;border-bottom:1px solid ${rowBorder};">
-                <span class="badge" style="background:${catBg};font-size:.7rem;">${catLabel}</span>
-                <span class="fw-semibold" style="color:#2c3e50;font-size:.875rem;">${item.invoice_typ}</span>
-                ${persenBadge}
-            </div>
-            <!-- Body -->
-            <div class="p-3" style="background:${rowBg};">
-                <!-- Info sell price -->
-                <div class="row g-2 mb-3">
-                    <div class="col-6">
-                        <div class="info-field">
-                            <div class="info-label">Selling Price (IDR)</div>
-                            <div class="info-value">${sellIdr > 0 ? fmtNum2(sellIdr) : '—'}</div>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="info-field">
-                            <div class="info-label">Selling Price (USD)</div>
-                            <div class="info-value">${sellUsd > 0 ? fmtNum2(sellUsd) : '—'}</div>
-                        </div>
-                    </div>
-                </div>
-                <!-- Nominal + COA -->
-                <div class="row g-2 mb-2">
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold" style="color:#1e40af;font-size:.8rem;">Nominal Invoice (USD)</label>
-                        <div class="currency-group">
-                            <span class="currency-label">USD</span>
-                            <input type="text" class="form-control currency-input edit-all-input-usd" data-index="${index}" placeholder="0,00" value="${valUsdStr}" autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold" style="color:#1e40af;font-size:.8rem;">Nominal Invoice (IDR) <span style="color:#dc3545;">*</span></label>
-                        <div class="currency-group">
-                            <span class="currency-label">IDR</span>
-                            <input type="text" class="form-control currency-input edit-all-input" data-index="${index}" placeholder="0,00" value="${valStr}" autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold" style="color:#1e40af;font-size:.8rem;">Chart of Account</label>
-                        <select class="form-select edit-all-coa" data-index="${index}" style="font-size:.8rem;">
-                            <option value="">— Select COA (optional) —</option>
-                            ${coaOptions}
-                        </select>
-                    </div>
-                </div>
-                <!-- Reimbursement -->
-                <div class="reimb-card mt-2">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input edit-all-reimb" type="checkbox" id="editAllReimb_${index}" data-index="${index}" value="1" ${isReimb}>
-                        <label class="form-check-label" for="editAllReimb_${index}">
-                            <span class="reimb-label-title"><i class="fas fa-rotate-left me-1"></i> Reimbursement</span>
-                            <span class="reimb-label-desc">Check if this item is a reimbursement cost</span>
-                        </label>
-                    </div>
-                </div>
-            </div>
-        </div>`;
+    let tbody = '';
+    // Sort items by category (tax items last), then build rowspan map
+    var sortedEditItems = invoiceItems.map(function(item, i) {
+        return Object.assign({}, item, { _origIndex: i });
+    }).sort(function(a, b) {
+        const isTaxA = a.item_type === 'tax', isTaxB = b.item_type === 'tax';
+        if (isTaxA !== isTaxB) return isTaxA ? 1 : -1;
+        return (a.invoice_ctg || '-').localeCompare(b.invoice_ctg || '-');
     });
-    $('#editAllBody').html(rows);
+    // Build rowspan map by category key
+    var catGroups = {};
+    sortedEditItems.forEach(function(item) {
+        const isTax = item.item_type === 'tax';
+        const catKey = isTax ? '__tax__' : (item.invoice_ctg || '-');
+        if (!catGroups[catKey]) catGroups[catKey] = { count: 0 };
+        catGroups[catKey].count++;
+    });
+    var catRendered = {};
+
+    sortedEditItems.forEach(function(item, sortedIdx) {
+        const index = item._origIndex;
+        const isTax       = item.item_type === 'tax';
+        const catKey      = isTax ? '__tax__' : (item.invoice_ctg || '-');
+        const catLabel    = isTax ? 'Tax' : (item.invoice_ctg || '-');
+        const rowStyle    = isTax ? 'background:#fffbeb;' : '';
+        const catStyle    = isTax ? 'font-weight:700;color:#b45309;background:#fef3c7;text-align:center;vertical-align:middle;'
+                                  : 'font-weight:700;color:#1a1a1a;text-align:center;vertical-align:middle;';
+        const persenBadge = (isTax && item.persen_pajak) ? ` <span class="badge bg-warning text-dark" style="font-size:.68rem;">${item.persen_pajak}%</span>` : '';
+        const nomVal      = parseFloat(item.nominal_invoice) || 0;
+        const nomUsdVal   = parseFloat(item.nominal_invoice_usd) || 0;
+        const valStr      = nomVal > 0 ? formatRupiah(nomVal.toFixed(2).replace('.',',')) : '';
+        const valUsdStr   = nomUsdVal > 0 ? nomUsdVal.toFixed(2).replace('.',',') : '';
+        const isReimb     = item.is_reimbursement ? 'checked' : '';
+        const usdReadonly      = nomVal > 0 && nomUsdVal === 0 ? 'readonly' : '';
+        const usdReadonlyStyle = nomVal > 0 && nomUsdVal === 0 ? 'background:#e9ecef;color:#6c757d;' : '';
+        const idrReadonly      = nomUsdVal > 0 ? 'readonly' : '';
+        const idrReadonlyStyle = nomUsdVal > 0 ? 'background:#e9ecef;color:#6c757d;' : '';
+
+        // Category cell with rowspan (only on first row of each category)
+        let catCell = '';
+        if (!catRendered[catKey]) {
+            catRendered[catKey] = true;
+            const span = catGroups[catKey].count;
+            catCell = `<td rowspan="${span}" style="${catStyle}font-size:.8rem;">${catLabel}</td>`;
+        }
+
+        tbody += `<tr style="${rowStyle}">
+            <td class="text-center text-muted" style="vertical-align:middle;font-size:.8rem;">${sortedIdx + 1}</td>
+            ${catCell}
+            <td style="vertical-align:middle;font-size:.82rem;color:#1a1a1a;">${item.invoice_typ}${persenBadge}</td>
+            <td style="vertical-align:middle;min-width:140px;background:#f8fafc;">
+                <div style="display:flex;align-items:center;gap:4px;">
+                    <span style="background:#1e3a5f;color:#fff;border-radius:3px;padding:0 6px;font-size:.68rem;font-weight:600;white-space:nowrap;">IDR</span>
+                    <span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;color:#1a1a1a;">${(parseFloat(item.sell_idr)||0) > 0 ? formatRupiah((parseFloat(item.sell_idr)).toFixed(2).replace('.',',')) : '0,00'}</span>
+                </div>
+            </td>
+            <td style="vertical-align:middle;min-width:110px;background:#f8fafc;">
+                <div style="display:flex;align-items:center;gap:4px;">
+                    <span style="background:#0369a1;color:#fff;border-radius:3px;padding:0 6px;font-size:.68rem;font-weight:600;white-space:nowrap;">USD</span>
+                    <span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;color:#1a1a1a;">${(parseFloat(item.sell_usd)||0) > 0 ? (parseFloat(item.sell_usd)).toFixed(2).replace('.',',') : '0,00'}</span>
+                </div>
+            </td>
+            <td style="vertical-align:middle;min-width:170px;">
+                <div class="currency-group" style="height:34px;">
+                    <span class="currency-label edit-all-idr-label-${index}" style="font-size:.68rem;padding:0 8px;">IDR</span>
+                    <input type="text" class="form-control currency-input edit-all-input" data-index="${index}" placeholder="0,00" value="${valStr}" autocomplete="off" ${idrReadonly} style="font-size:.82rem;height:34px;${idrReadonlyStyle}">
+                </div>
+            </td>
+            <td style="vertical-align:middle;min-width:150px;">
+                <div class="currency-group" style="height:34px;">
+                    <span class="currency-label" style="background:#0369a1;font-size:.68rem;padding:0 8px;">USD</span>
+                    <input type="text" class="form-control currency-input edit-all-usd-input" data-index="${index}" placeholder="0.00" value="${valUsdStr}" autocomplete="off" ${usdReadonly} style="font-size:.82rem;height:34px;${usdReadonlyStyle}">
+                </div>
+            </td>
+            <td style="vertical-align:middle;min-width:180px;">
+                <select class="form-select edit-all-coa" data-index="${index}" style="font-size:.78rem;height:34px;padding:.25rem .5rem;">
+                    <option value="">— COA —</option>
+                    ${coaOptions}
+                </select>
+            </td>
+            <td class="text-center" style="vertical-align:middle;">
+                <input class="form-check-input edit-all-reimb" type="checkbox" id="editAllReimb_${index}" data-index="${index}" value="1" ${isReimb} title="Reimbursement">
+            </td>
+        </tr>`;
+    });
+    const tableHtml = `<div class="table-responsive" style="max-height:60vh;overflow-y:auto;">
+        <table class="table table-sm table-bordered mb-0 align-middle" style="font-size:.82rem;">
+            <thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:2;text-align:center;">
+                <tr>
+                    <th style="width:36px;">No</th>
+                    <th style="min-width:90px;">Category</th>
+                    <th>Item</th>
+                    <th style="min-width:140px;">Sell IDR</th>
+                    <th style="min-width:110px;">Sell USD</th>
+                    <th style="min-width:170px;">Invoice IDR</th>
+                    <th style="min-width:150px;">Invoice USD</th>
+                    <th style="min-width:180px;">COA</th>
+                    <th style="width:52px;">Reim.</th>
+                </tr>
+            </thead>
+            <tbody>${tbody}</tbody>
+        </table>
+    </div>`;
+    $('#editAllBody').html(tableHtml);
     // Set COA value setelah render
     invoiceItems.forEach(function(item, index) {
         const $sel = $('#editAllBody .edit-all-coa[data-index="'+index+'"]');
         if (item.id_md_chart_of_account) $sel.val(item.id_md_chart_of_account);
     });
-    $('#editAllBody .edit-all-input, #editAllBody .edit-all-input-usd').each(function() { setupRupiahInput(this); });
+    $('#editAllBody .edit-all-input').each(function() { setupRupiahInput(this); });
+    $('#editAllBody .edit-all-usd-input').each(function() { setupRupiahInput(this); });
+
+    // Bidirectional logic for edit-all modal
+    const kursRate = getCurrentKurs();
+    $(document).on('input.editAll', '#editAllBody .edit-all-input', function() {
+        const index  = $(this).data('index');
+        const idrVal = parseRupiah($(this).val());
+        const $usd   = $('#editAllBody .edit-all-usd-input[data-index="'+index+'"]');
+        if (idrVal > 0) {
+            $usd.val('').prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+        } else {
+            $usd.prop('readonly', false).css({'background':'','color':''});
+        }
+    });
+    $(document).on('input.editAll', '#editAllBody .edit-all-usd-input', function() {
+        const index  = $(this).data('index');
+        const usdVal = parseRupiah($(this).val());
+        const $idr   = $('#editAllBody .edit-all-input[data-index="'+index+'"]');
+        if (usdVal > 0) {
+            if (kursRate > 0) {
+                const autoIdr = usdVal * kursRate;
+                $idr.val(formatRupiah(autoIdr.toFixed(2).replace('.',',')))
+                    .prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+            } else {
+                $idr.val('').prop('readonly', true).css({'background':'#fff3cd','color':'#856404'});
+            }
+        } else {
+            $idr.prop('readonly', false).css({'background':'','color':''});
+        }
+    });
+
+    // Apply initial readonly states based on loaded values
+    invoiceItems.forEach(function(item, index) {
+        const nomUsd = parseFloat(item.nominal_invoice_usd) || 0;
+        const nomIdr = parseFloat(item.nominal_invoice) || 0;
+        const $idr = $('#editAllBody .edit-all-input[data-index="'+index+'"]');
+        const $usd = $('#editAllBody .edit-all-usd-input[data-index="'+index+'"]');
+        if (nomUsd > 0) {
+            $idr.prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+        } else if (nomIdr > 0) {
+            $usd.prop('readonly', true).css({'background':'#e9ecef','color':'#6c757d'});
+        }
+    });
     $('#editAllModal').modal('show');
 });
 
@@ -1316,22 +1438,20 @@ $('#btnSaveItemInput').on('click', saveItem);
 
 // ── JO Change Logic ──
 $(document).ready(function() {
-    var currentJoId = {{ $invoice->id_jo_tram ?? 'null' }};
+    var currentJoId = {{ $invoice->id_jo_tram ? (int)$invoice->id_jo_tram : 'null' }};
     var pendingJoId = null;
 
     updateKursModalBadge();
     setupRupiahInput(document.getElementById('modalKursDisplay'));
-    if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
 
     // Auto-fill Title/Customer/Contract from option data attributes
     $('#hdrJoSelect').on('change', function() {
         var opt = $(this).find('option:selected');
         var joId = $(this).val();
         $('#btnJoInfo').prop('disabled', !joId);
-        if (!joId) { $('#hdrTitle').val(''); $('#hdrToCustomer').val(''); $('#hdrContractNo').val(''); return; }
+        if (!joId) { $('#hdrTitle').val(''); $('#hdrToCustomer').val(''); return; }
         $('#hdrTitle').val(opt.data('title') || '');
         $('#hdrToCustomer').val(opt.data('customer') || '');
-        $('#hdrContractNo').val(opt.data('contract') || '');
     });
 
     // Info button → open modal
@@ -1354,7 +1474,6 @@ $(document).ready(function() {
 
                 $('#joInfoSubtitle').text(res.no_jo_tram + ' — ' + res.customer);
 
-                // ── Build tabbed layout ──
                 var tabs = `
                 <style>
                     #joInfoTabs .nav-link { color:#6b7280; border-radius:6px 6px 0 0; }
@@ -1365,186 +1484,85 @@ $(document).ready(function() {
                 <ul class="nav nav-tabs px-3 pt-3" id="joInfoTabs" role="tablist" style="border-bottom:1px solid #e5e7eb;">
                     <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoOverview" style="font-size:.85rem;"><i class="fas fa-info-circle me-1"></i>Overview</button></li>
                     <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoItems" style="font-size:.85rem;"><i class="fas fa-list me-1"></i>Items <span class="badge bg-secondary ms-1">${res.items.length + res.pajak_items.length}</span></button></li>
-                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoKasbon" style="font-size:.85rem;"><i class="fas fa-wallet me-1"></i>Kasbon <span class="badge bg-secondary ms-1">${res.kasbon.length}</span></button></li>
+                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoKasbon" style="font-size:.85rem;"><i class="fas fa-wallet me-1"></i>CA <span class="badge bg-secondary ms-1">${res.kasbon.length}</span></button></li>
                     <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoLpj" style="font-size:.85rem;"><i class="fas fa-receipt me-1"></i>LPJ <span class="badge bg-secondary ms-1">${res.lpj.length}</span></button></li>
-                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoMutasi" style="font-size:.85rem;"><i class="fas fa-exchange-alt me-1"></i>Mutasi <span class="badge bg-secondary ms-1">${res.mutasi_penerimaan.length + res.mutasi_pembayaran.length}</span></button></li>
+                    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tabJoMutasi" style="font-size:.85rem;"><i class="fas fa-exchange-alt me-1"></i>Mutation <span class="badge bg-secondary ms-1">${res.mutasi_penerimaan.length + res.mutasi_pembayaran.length}</span></button></li>
                 </ul>
                 <div class="tab-content p-3" id="joInfoTabContent">`;
 
-                // ── Tab 1: Overview ──
                 var kursColor = res.kurs_usd ? '#059669' : '#9ca3af';
                 tabs += `<div class="tab-pane fade show active" id="tabJoOverview">
                     <div class="row g-2 mt-1">
                         ${joCard('fas fa-hashtag','JO Number',res.no_jo_tram)}
                         ${joCard('fas fa-heading','Title',res.title)}
                         ${joCard('fas fa-building','Customer',res.customer)}
-                        
                         ${joCardHighlight('fas fa-dollar-sign','Exchange Rate (USD)', res.kurs_usd ? 'IDR '+res.kurs_usd : 'No USD Rate', kursColor)}
                         ${res.tgl_kurs_usd ? joCard('fas fa-calendar','Rate Date',res.tgl_kurs_usd) : ''}
                     </div>
                 </div>`;
 
-                // ── Tab 2: Items ──
-                // Kurs info above table
                 var kursInfo = res.kurs_usd
-                    ? `<div class="d-flex align-items-center gap-2 mb-2 mt-2 px-1">
-                           <span style="background:#059669;color:#fff;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:700;">
-                               <i class="fas fa-dollar-sign me-1"></i>Exchange Rate: IDR ${res.kurs_usd}
-                           </span>
-                           <span style="font-size:.78rem;color:#6b7280;">${res.tgl_kurs_usd ? '<i class="fas fa-calendar me-1"></i>'+res.tgl_kurs_usd : ''}</span>
-                       </div>`
+                    ? `<div class="d-flex align-items-center gap-2 mb-2 mt-2 px-1"><span style="background:#059669;color:#fff;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:700;"><i class="fas fa-dollar-sign me-1"></i>Exchange Rate: IDR ${res.kurs_usd}</span><span style="font-size:.78rem;color:#6b7280;">${res.tgl_kurs_usd ? '<i class="fas fa-calendar me-1"></i>'+res.tgl_kurs_usd : ''}</span></div>`
                     : `<div class="mb-2 mt-2 px-1"><span style="background:#e5e7eb;color:#6b7280;padding:3px 10px;border-radius:6px;font-size:.75rem;font-weight:600;"><i class="fas fa-dollar-sign me-1"></i>Exchange Rate: —</span></div>`;
 
-                // Build rows with category rowspan merge
-                var allItems = res.items.map(function(it) { return {type:'item', data:it}; });
-                var itemRows = '';
-                var rowNum = 1;
-
-                // Calculate category rowspans
+                var sortedItems = res.items.slice().sort(function(a, b) { return (a.category || '-').localeCompare(b.category || '-'); });
+                var itemRows = '', rowNum = 1;
                 var catSpans = {};
-                res.items.forEach(function(it) {
-                    var cat = it.category || '-';
-                    catSpans[cat] = (catSpans[cat] || 0) + 1;
-                });
+                sortedItems.forEach(function(it) { var cat = it.category||'-'; catSpans[cat]=(catSpans[cat]||0)+1; });
                 var catSeen = {};
-                res.items.forEach(function(it, i) {
-                    var cat = it.category || '-';
-                    var showCat = !catSeen[cat];
-                    if (showCat) catSeen[cat] = true;
-                    var catCell = showCat
-                        ? `<td rowspan="${catSpans[cat]}" style="vertical-align:middle;font-weight:600;text-align:center;background:#f0fdf4;color:#065f46;">${cat}</td>`
-                        : '';
-                    itemRows += `<tr>
-                        <td class="text-center">${rowNum++}</td>
-                        ${catCell}
-                        <td>${it.name}${it.note ? '<br><small class="text-muted fst-italic">'+it.note+'</small>' : ''}</td>
-                        <td class="text-end">${it.pend_idr}</td>
-                        <td class="text-end">${it.pend_usd}</td>
-                        <td class="text-end">${it.sell_idr}</td>
-                        <td class="text-end">${it.hpp}</td>
-                    </tr>`;
+                sortedItems.forEach(function(it) {
+                    var cat = it.category||'-', showCat = !catSeen[cat];
+                    if (showCat) catSeen[cat]=true;
+                    var catCell = showCat ? `<td rowspan="${catSpans[cat]}" style="vertical-align:middle;font-weight:700;text-align:center;color:#1a1a1a;">${cat}</td>` : '';
+                    var idrLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span>';
+                    var usdLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">USD</span>';
+                    var pendIdrCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.pend_idr}</span></div>`;
+                    var pendUsdCell = `<div style="display:flex;align-items:center;gap:4px;">${usdLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.pend_usd}</span></div>`;
+                    var sellCell   = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.sell_idr}</span></div>`;
+                    var hppCell    = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${it.hpp}</span></div>`;
+                    itemRows += `<tr><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td>${catCell}<td style="vertical-align:middle;color:#1a1a1a;">${it.name}${it.note?'<br><small class="text-muted fst-italic">'+it.note+'</small>':''}</td><td style="vertical-align:middle;">${pendIdrCell}</td><td style="vertical-align:middle;">${pendUsdCell}</td><td style="vertical-align:middle;">${sellCell}</td><td style="vertical-align:middle;">${hppCell}</td></tr>`;
                 });
-                // Tax rows — no category merge needed, just append
                 res.pajak_items.forEach(function(p) {
-                    itemRows += `<tr style="background:#fffbeb;">
-                        <td class="text-center">${rowNum++}</td>
-                        <td style="color:#b45309;font-weight:700;text-align:center;background:#fef3c7;">Tax</td>
-                        <td>${p.name}${p.persen ? ' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>' : ''}</td>
-                        <td class="text-end">0,00</td>
-                        <td class="text-end">0,00</td>
-                        <td class="text-end fw-bold">${p.nominal_idr}</td>
-                        <td class="text-end fw-bold">${p.nominal_hpp}</td>
-                    </tr>`;
+                    var idrLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span>';
+                    var usdLabel = '<span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">USD</span>';
+                    var nomIdrCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${p.nominal_idr}</span></div>`;
+                    var nomHppCell = `<div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${p.nominal_hpp}</span></div>`;
+                    itemRows += `<tr style="background:#fffbeb;"><td class="text-center text-muted" style="vertical-align:middle;">${rowNum++}</td><td style="font-weight:700;color:#b45309;text-align:center;background:#fef3c7;vertical-align:middle;">Tax</td><td style="vertical-align:middle;">${p.name}${p.persen?' <span class="badge bg-warning text-dark ms-1" style="font-size:.7rem;">'+p.persen+'%</span>':''}</td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;">${idrLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;"><div style="display:flex;align-items:center;gap:4px;">${usdLabel}<span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">0,00</span></div></td><td style="vertical-align:middle;">${nomIdrCell}</td><td style="vertical-align:middle;">${nomHppCell}</td></tr>`;
                 });
+                var gtPendIdr = 0, gtPendUsd = 0, gtSell = 0, gtHpp = 0;
+                sortedItems.forEach(function(it) { gtPendIdr += parseId(it.pend_idr); gtPendUsd += parseId(it.pend_usd); gtSell += parseId(it.sell_idr); gtHpp += parseId(it.hpp); });
+                function parseId(s) { return parseFloat((s||'0').replace(/\./g,'').replace(',','.')); }
+                res.pajak_items.forEach(function(p) { gtSell += parseId(p.nominal_idr); gtHpp += parseId(p.nominal_hpp); });
+                function fmt(n) { return n.toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+                function gtCell(lbl, val, isDark) {
+                    var bg = isDark ? 'background:#059669;color:#fff;border:none;' : 'background:#e9ecef;color:#495057;border:1px solid #ced4da;';
+                    return `<div style="display:flex;align-items:center;gap:4px;"><span style="${bg}padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">${lbl}</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;color:#1a1a1a;">${val}</span></div>`;
+                }
+                var itemTfoot = `<tfoot><tr style="background:#2c3e50;color:#fff;"><td colspan="3" class="text-end fw-bold" style="font-size:.8rem;padding:.4rem .5rem;">GRAND TOTAL</td><td style="padding:.4rem .5rem;">${gtCell('IDR',fmt(gtPendIdr),true)}</td><td style="padding:.4rem .5rem;">${gtCell('USD',fmt(gtPendUsd),true)}</td><td style="padding:.4rem .5rem;">${gtCell('IDR',fmt(gtSell),true)}</td><td style="padding:.4rem .5rem;">${gtCell('IDR',fmt(gtHpp),true)}</td></tr></tfoot>`;
+                tabs += `<div class="tab-pane fade" id="tabJoItems"><div class="px-3">${kursInfo}<div class="table-responsive" style="max-height:320px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0" style="font-size:.8rem;"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:1;text-align:center;"><tr><th style="width:40px;">No.</th><th style="min-width:100px;">Category</th><th>Item</th><th style="min-width:110px;">Inc. IDR</th><th style="min-width:100px;">Inc. USD</th><th style="min-width:110px;">Sell (IDR)</th><th style="min-width:100px;">HPP (IDR)</th></tr></thead><tbody>${itemRows||'<tr><td colspan="7" class="text-center text-muted py-3">No items</td></tr>'}</tbody>${itemTfoot}</table></div></div></div>`;
 
-                tabs += `<div class="tab-pane fade" id="tabJoItems">
-                    <div class="px-3">
-                        ${kursInfo}
-                        <div class="table-responsive" style="max-height:320px;overflow-y:auto;">
-                            <table class="table table-sm table-bordered mb-0" style="font-size:.8rem;">
-                                <thead style="background:#2c3e50;color:#fff;position:sticky;top:0;z-index:1;">
-                                    <tr>
-                                        <th style="width:40px;">No.</th>
-                                        <th style="min-width:100px;">Category</th>
-                                        <th>Item</th>
-                                        <th class="text-end" style="min-width:90px;">Inc. IDR</th>
-                                        <th class="text-end" style="min-width:80px;">Inc. USD</th>
-                                        <th class="text-end" style="min-width:90px;">Sell</th>
-                                        <th class="text-end" style="min-width:90px;">HPP</th>
-                                    </tr>
-                                </thead>
-                                <tbody>${itemRows || '<tr><td colspan="7" class="text-center text-muted py-3">No items</td></tr>'}</tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>`;
-
-                // ── Tab 3: Kasbon ──
                 var kasbonRows = '';
                 res.kasbon.forEach(function(k) {
-                    var badge = k.status === 'released' ? 'success' : (k.status === 'pending' ? 'warning text-dark' : 'secondary');
-                    kasbonRows += `<tr>
-                        <td style="font-size:.82rem;">${k.nomor}</td>
-                        <td style="font-size:.82rem;">${k.tgl}</td>
-                        <td><span class="badge bg-${badge}" style="font-size:.72rem;">${k.status}</span></td>
-                        <td class="text-end fw-bold" style="font-size:.82rem;">IDR ${k.total}</td>
-                    </tr>`;
+                    var badge = k.status==='released'?'success':(k.status==='pending'?'warning text-dark':'secondary');
+                    var totalCell = `<div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${k.total}</span></div>`;
+                    kasbonRows += `<tr><td style="font-size:.82rem;">${k.no_ca}</td><td style="font-size:.82rem;">${k.tgl}</td><td><span class="badge bg-${badge}" style="font-size:.72rem;">${k.status}</span></td><td style="font-size:.82rem;">${totalCell}</td></tr>`;
                 });
-                tabs += `<div class="tab-pane fade" id="tabJoKasbon">
-                    <div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;">
-                        <table class="table table-sm table-bordered mb-0">
-                            <thead style="background:#2c3e50;color:#fff;position:sticky;top:0;">
-                                <tr><th>No.</th><th>Date</th><th>Status</th><th class="text-end">Total</th></tr>
-                            </thead>
-                            <tbody>${kasbonRows || '<tr><td colspan="4" class="text-center text-muted py-3">No kasbon</td></tr>'}</tbody>
-                            ${res.kasbon.length ? '<tfoot><tr><td colspan="3" class="fw-bold text-end" style="font-size:.82rem;">Grand Total</td><td class="fw-bold text-end text-success" style="font-size:.85rem;">IDR '+res.kasbon_total+'</td></tr></tfoot>' : ''}
-                        </table>
-                    </div>
-                </div>`;
+                tabs += `<div class="tab-pane fade" id="tabJoKasbon"><div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;"><tr><th>No. CA</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>${kasbonRows||'<tr><td colspan="4" class="text-center text-muted py-3">No CA</td></tr>'}</tbody>` + (res.kasbon.length ? `<tfoot><tr style="background:#2c3e50;color:#fff;"><td colspan="3" class="fw-bold text-end" style="font-size:.8rem;padding:.4rem .5rem;">Grand Total</td><td style="padding:.4rem .5rem;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#059669;color:#fff;border:none;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:700;color:#1a1a1a;">${res.kasbon_total}</span></div></td></tr></tfoot>` : '') + `</table></div></div>`;
 
-                // ── Tab 4: LPJ ──
                 var lpjRows = '';
                 res.lpj.forEach(function(l) {
-                    var bal = parseFloat((l.balance || '0').replace(/\./g,'').replace(',','.'));
-                    var balColor = bal >= 0 ? 'color:#059669;' : 'color:#dc2626;';
-                    lpjRows += `<tr>
-                        <td style="font-size:.82rem;font-weight:600;">${l.no_lpj}</td>
-                        <td style="font-size:.82rem;">${l.tgl}</td>
-                        <td class="text-end" style="font-size:.82rem;">IDR ${l.ca_amount}</td>
-                        <td class="text-end" style="font-size:.82rem;">IDR ${l.pj_amount}</td>
-                        <td class="text-end fw-bold" style="font-size:.82rem;${balColor}">IDR ${l.balance}</td>
-                    </tr>`;
+                    var bal = parseFloat((l.balance||'0').replace(/\./g,'').replace(',','.'));
+                    var balColor = bal>=0?'color:#059669;':'color:#dc2626;';
+                    lpjRows += `<tr><td style="font-size:.82rem;font-weight:600;">${l.no_lpj}</td><td style="font-size:.82rem;">${l.tgl}</td><td class="text-end" style="font-size:.82rem;">IDR ${l.ca_amount}</td><td class="text-end" style="font-size:.82rem;">IDR ${l.pj_amount}</td><td class="text-end fw-bold" style="font-size:.82rem;${balColor}">IDR ${l.balance}</td></tr>`;
                 });
-                tabs += `<div class="tab-pane fade" id="tabJoLpj">
-                    <div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;">
-                        <table class="table table-sm table-bordered mb-0">
-                            <thead style="background:#2c3e50;color:#fff;position:sticky;top:0;">
-                                <tr>
-                                    <th>No. LPJ</th>
-                                    <th>Date</th>
-                                    <th class="text-end">CA Amount</th>
-                                    <th class="text-end">PJ Amount</th>
-                                    <th class="text-end">Balance</th>
-                                </tr>
-                            </thead>
-                            <tbody>${lpjRows || '<tr><td colspan="5" class="text-center text-muted py-3">No LPJ</td></tr>'}</tbody>
-                        </table>
-                    </div>
-                </div>`;
+                tabs += `<div class="tab-pane fade" id="tabJoLpj"><div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;"><tr><th>No. LPJ</th><th>Date</th><th class="text-end">CA Amount</th><th class="text-end">PJ Amount</th><th class="text-end">Balance</th></tr></thead><tbody>${lpjRows||'<tr><td colspan="5" class="text-center text-muted py-3">No LPJ</td></tr>'}</tbody></table></div></div>`;
 
-                // ── Tab 5: Mutasi ──
                 var mutasiRows = '';
-                res.mutasi_penerimaan.forEach(function(m) {
-                    mutasiRows += `<tr>
-                        <td><span class="badge bg-success" style="font-size:.7rem;">Receipt</span></td>
-                        <td style="font-size:.82rem;">${m.nomor}</td>
-                        <td style="font-size:.82rem;">${m.tgl}</td>
-                        <td style="font-size:.8rem;">${m.tipe}</td>
-                        <td class="text-end fw-bold" style="font-size:.82rem;">IDR ${m.nilai}</td>
-                    </tr>`;
-                });
-                res.mutasi_pembayaran.forEach(function(m) {
-                    mutasiRows += `<tr>
-                        <td><span class="badge bg-primary" style="font-size:.7rem;">Payment</span></td>
-                        <td style="font-size:.82rem;">${m.nomor}</td>
-                        <td style="font-size:.82rem;">${m.tgl}</td>
-                        <td style="font-size:.8rem;">${m.jenis}</td>
-                        <td class="text-end fw-bold" style="font-size:.82rem;">IDR ${m.nilai}</td>
-                    </tr>`;
-                });
-                tabs += `<div class="tab-pane fade" id="tabJoMutasi">
-                    <div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;">
-                        <table class="table table-sm table-bordered mb-0">
-                            <thead style="background:#2c3e50;color:#fff;position:sticky;top:0;">
-                                <tr><th>Type</th><th>No.</th><th>Date</th><th>Description</th><th class="text-end">Amount</th></tr>
-                            </thead>
-                            <tbody>${mutasiRows || '<tr><td colspan="5" class="text-center text-muted py-3">No mutasi</td></tr>'}</tbody>
-                        </table>
-                    </div>
-                </div>`;
+                res.mutasi_penerimaan.forEach(function(m) { mutasiRows += `<tr><td><span class="badge bg-success" style="font-size:.7rem;">Receipt</span></td><td style="font-size:.82rem;">${m.nomor}</td><td style="font-size:.82rem;">${m.tgl}</td><td style="font-size:.8rem;">${m.tipe}</td><td style="font-size:.82rem;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${m.nilai}</span></div></td></tr>`; });
+                res.mutasi_pembayaran.forEach(function(m) { mutasiRows += `<tr><td><span class="badge bg-primary" style="font-size:.7rem;">Payment</span></td><td style="font-size:.82rem;">${m.nomor}</td><td style="font-size:.82rem;">${m.tgl}</td><td style="font-size:.8rem;">${m.jenis}</td><td style="font-size:.82rem;"><div style="display:flex;align-items:center;gap:4px;"><span style="background:#e9ecef;color:#495057;border:1px solid #ced4da;padding:.15rem .35rem;font-size:.7rem;border-radius:4px;min-width:30px;text-align:center;font-weight:600;white-space:nowrap;">IDR</span><span style="flex:1;text-align:right;font-size:.82rem;font-weight:600;">${m.nilai}</span></div></td></tr>`; });
+                tabs += `<div class="tab-pane fade" id="tabJoMutasi"><div class="table-responsive mt-2" style="max-height:280px;overflow-y:auto;"><table class="table table-sm table-bordered mb-0"><thead style="background:#2c3e50;color:#fff;position:sticky;top:0;"><tr><th>Type</th><th>No.</th><th>Date</th><th>Description</th><th>Amount</th></tr></thead><tbody>${mutasiRows||'<tr><td colspan="5" class="text-center text-muted py-3">No transactions</td></tr>'}</tbody></table></div></div>`;
 
-                tabs += '</div>'; // close tab-content
-
+                tabs += '</div>';
                 $('#joInfoBody').html(tabs);
 
                 if (parseInt(joId) !== parseInt(currentJoId)) {
@@ -1555,19 +1573,15 @@ $(document).ready(function() {
                     $('#joInfoNote').text('This is the current JO.');
                 }
             },
-            error: function() { $('#joInfoBody').html('<div class="col-12 text-danger"><i class="fas fa-exclamation-circle me-2"></i>Failed to load JO info.</div>'); }
+            error: function() { $('#joInfoBody').html('<div class="col-12 text-danger p-4"><i class="fas fa-exclamation-circle me-2"></i>Failed to load JO info.</div>'); }
         });
     });
 
     function joCard(icon, label, value) {
-        return '<div class="col-6"><div style="background:#f8f9fa;border-radius:8px;padding:10px 14px;border:1px solid #e5e7eb;margin-bottom:4px;">' +
-               '<div style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;"><i class="' + icon + ' me-1"></i>' + label + '</div>' +
-               '<div style="font-size:.85rem;font-weight:700;color:#374151;">' + (value || '—') + '</div></div></div>';
+        return '<div class="col-6"><div style="background:#f8f9fa;border-radius:8px;padding:10px 14px;border:1px solid #e5e7eb;margin-bottom:4px;"><div style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;"><i class="' + icon + ' me-1"></i>' + label + '</div><div style="font-size:.85rem;font-weight:700;color:#374151;">' + (value || '—') + '</div></div></div>';
     }
     function joCardHighlight(icon, label, value, color) {
-        return '<div class="col-6"><div style="background:#f0fdf4;border-radius:8px;padding:10px 14px;border:1px solid #bbf7d0;margin-bottom:4px;">' +
-               '<div style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;"><i class="' + icon + ' me-1"></i>' + label + '</div>' +
-               '<div style="font-size:.92rem;font-weight:800;color:' + color + ';">' + (value || '—') + '</div></div></div>';
+        return '<div class="col-6"><div style="background:#f0fdf4;border-radius:8px;padding:10px 14px;border:1px solid #bbf7d0;margin-bottom:4px;"><div style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;"><i class="' + icon + ' me-1"></i>' + label + '</div><div style="font-size:.92rem;font-weight:800;color:' + color + ';">' + (value || '—') + '</div></div></div>';
     }
 
     // Confirm change JO
@@ -1610,10 +1624,15 @@ $(document).ready(function() {
     $('#inputCoa').select2({theme:'bootstrap-5', placeholder:'— Select COA —', allowClear:true, width:'100%'});
     $('.s2-coa-edit').select2({theme:'bootstrap-5', placeholder:'— Select COA (optional) —', allowClear:true, width:'100%'});
     $('.s2-jo-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Job Order --', allowClear:true, width:'100%'});
+    if ($('#hdrJoSelect').val()) $('#btnJoInfo').prop('disabled', false);
+    // Select2 fires 'select2:select' and 'select2:clear' instead of native change for some builds
+    $('#hdrJoSelect').on('select2:select select2:clear', function() { $(this).trigger('change'); });
     $('.s2-vessel-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Vessel --', allowClear:true, width:'100%'});
     $('.s2-jetty-edit').select2({theme:'bootstrap-5', placeholder:'-- Select Jetty --', allowClear:true, width:'100%'});
     setupRupiahInput(document.getElementById('inputNominalInvoice'));
     renderTable();
+
+
 });
 </script>
 @endpush

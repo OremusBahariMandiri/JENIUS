@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Exports\Data\LpjGenExport;
 use App\Traits\LogsActivity;
+use App\Models\Master\ChartOfAccount;
 
 class LpjGenController extends Controller
 {
@@ -288,9 +289,20 @@ class LpjGenController extends Controller
                 $coa       = $itemData['id_md_chart_of_account'] ?? null;
 
                 if ($existing) {
+                    $oldAmount = (float) $existing->amount_lpj;
+                    $oldCoa    = $existing->id_md_chart_of_account;
                     if ($amountLpj > 0) {
                         $existing->update(['amount_lpj' => $amountLpj, 'id_md_chart_of_account' => $coa]);
+                        if ($oldCoa !== $coa) {
+                            if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
+                            if ($coa && $amountLpj > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
+                        } elseif ($coa) {
+                            $diff = $amountLpj - $oldAmount;
+                            if ($diff > 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $diff);
+                            elseif ($diff < 0) ChartOfAccount::where('id_md_chart_of_account', $coa)->increment('current_balance', abs($diff));
+                        }
                     } else {
+                        if ($oldCoa && $oldAmount > 0) ChartOfAccount::where('id_md_chart_of_account', $oldCoa)->increment('current_balance', $oldAmount);
                         $existing->delete();
                     }
                 } elseif ($amountLpj > 0) {
@@ -301,6 +313,7 @@ class LpjGenController extends Controller
                         'amount_lpj'             => $amountLpj,
                         'id_md_chart_of_account' => $coa,
                     ]);
+                    if ($coa) ChartOfAccount::where('id_md_chart_of_account', $coa)->decrement('current_balance', $amountLpj);
                 }
             }
 
@@ -367,6 +380,11 @@ class LpjGenController extends Controller
                 'id_md_chart_of_account' => $request->id_md_chart_of_account ?? null,
                 'origin_lpj_gen'         => $lpj->id_lpj_gen, // tandai origin
             ]);
+
+            if ($request->id_md_chart_of_account && (float)$request->amount_lpj > 0) {
+                ChartOfAccount::where('id_md_chart_of_account', $request->id_md_chart_of_account)
+                    ->decrement('current_balance', (float) $request->amount_lpj);
+            }
 
             // Recompute amount
             $kasbonIds = $lpj->kasbons->pluck('id_kasbon_gen');
@@ -578,6 +596,10 @@ class LpjGenController extends Controller
 
             // Hapus kasbon gen item yang origin dari LPJ ini
             foreach ($lpjItems as $lpjItem) {
+                if ($lpjItem->id_md_chart_of_account && $lpjItem->amount_lpj > 0) {
+                    ChartOfAccount::where('id_md_chart_of_account', $lpjItem->id_md_chart_of_account)
+                        ->increment('current_balance', (float) $lpjItem->amount_lpj);
+                }
                 $kasbonItem = KasbonGenItem::find($lpjItem->id_kasbon_gen_item);
                 if ($kasbonItem && $kasbonItem->origin_lpj_gen === $lpj->id_lpj_gen) {
                     $kasbonItem->delete();
