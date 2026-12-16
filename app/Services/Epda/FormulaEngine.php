@@ -31,8 +31,16 @@ class FormulaEngine
         }
 
         // 1) Substitusi {var} -> nilai numerik.
-        $substituted = preg_replace_callback('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', function ($m) use ($variables) {
-            $value = $variables[$m[1]] ?? 0;
+        // Lookup TIDAK peka besar/kecil huruf: {grt}, {Grt}, {GRT} semua
+        // dianggap sama. Ini supaya user yang tidak hafal / tidak tahu
+        // bahwa variabel sistem (GRT/LOA/HP) harus huruf besar tidak
+        // diam-diam mendapat nilai 0 hanya karena beda kapitalisasi.
+        $lookup = [];
+        foreach ($variables as $k => $v) {
+            $lookup[strtolower($k)] = $v;
+        }
+        $substituted = preg_replace_callback('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', function ($m) use ($lookup) {
+            $value = $lookup[strtolower($m[1])] ?? 0;
             if (!is_numeric($value)) {
                 $value = 0;
             }
@@ -63,8 +71,12 @@ class FormulaEngine
      */
     public static function preview(string $expression, array $variables): string
     {
-        return preg_replace_callback('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', function ($m) use ($variables) {
-            $value = $variables[$m[1]] ?? null;
+        $lookup = [];
+        foreach ($variables as $k => $v) {
+            $lookup[strtolower($k)] = $v;
+        }
+        return preg_replace_callback('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', function ($m) use ($lookup) {
+            $value = $lookup[strtolower($m[1])] ?? null;
             if ($value === null) {
                 return '{' . $m[1] . '}';
             }
