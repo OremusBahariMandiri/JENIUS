@@ -32,6 +32,18 @@ class EpdaFormulaTemplateController extends Controller
         return view('master.epda_formula.index', compact('templates'));
     }
 
+    public function create()
+    {
+        return view('master.epda_formula.create');
+    }
+
+    public function edit(string $id)
+    {
+        $template = EpdaFormulaTemplate::findOrFail($id);
+
+        return view('master.epda_formula.edit', compact('template'));
+    }
+
     public function store(Request $request)
     {
         $data = $this->validateData($request);
@@ -83,6 +95,20 @@ class EpdaFormulaTemplateController extends Controller
         return response()->json(['success' => true, 'data' => $templates]);
     }
 
+    /**
+     * Nama variabel sistem yang SELALU otomatis tersedia saat rumus
+     * dievaluasi (disuntik oleh EpdaService / FormulaEngine) — lihat
+     * dokumentasi di EpdaFormulaTemplate. Dicocokkan tanpa peka
+     * besar/kecil huruf (lihat FormulaEngine::evaluate()).
+     *
+     * Parameter TIDAK BOLEH memakai salah satu nama ini: kalau boleh,
+     * nilai parameter itu akan diam-diam MENIMPA nilai asli dari kapal
+     * di EpdaService (array_merge($baseVars, $item->params, ...) —
+     * array belakangan menang), jadi {GRT} di rumus bisa jadi bukan GRT
+     * kapal yang sebenarnya lagi.
+     */
+    public const RESERVED_VAR_NAMES = ['grt', 'gt', 'loa', 'hp', 'components_total', 'subtotal'];
+
     private function validateData(Request $request, ?string $ignoreId = null): array
     {
         $request->validate([
@@ -91,7 +117,14 @@ class EpdaFormulaTemplateController extends Controller
             'deskripsi'             => 'nullable|string',
             'expression'            => 'required|string|max:1000',
             'param_schema'          => 'nullable|array',
-            'param_schema.*.key'    => 'required_with:param_schema|string|regex:/^[a-zA-Z_][a-zA-Z0-9_]*$/',
+            'param_schema.*.key'    => [
+                'required_with:param_schema', 'string', 'regex:/^[a-zA-Z_][a-zA-Z0-9_]*$/',
+                function ($attribute, $value, $fail) {
+                    if (in_array(strtolower($value), self::RESERVED_VAR_NAMES, true)) {
+                        $fail("\"{$value}\" sudah dipakai sebagai variabel sistem ({{$value}} otomatis tersedia dari data kapal) — tidak boleh dipakai ulang sebagai nama Parameter. Pakai nama lain, atau hapus baris Parameter ini kalau memang maksudnya memakai variabel sistem.");
+                    }
+                },
+            ],
             'param_schema.*.label'  => 'required_with:param_schema|string|max:100',
             'param_schema.*.unit'   => 'nullable|string|max:20',
             'param_schema.*.type'   => 'nullable|in:number,percent',

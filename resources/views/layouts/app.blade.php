@@ -27,7 +27,7 @@
             --light-green: #d1fae5;
             --dark-green: #059669;
             --hover-green: #ecfdf5;
-            --sidebar-width: 280px;
+            --sidebar-width: 300px;
             --sidebar-collapsed-width: 80px;
             --topbar-height: 70px;
             --text-dark: #1e293b;
@@ -293,7 +293,7 @@
         }
 
         .nav-link.menu-open .submenu-indicator {
-            transform: rotate(180deg);
+            transform: rotate(90deg);
         }
 
         .sidebar.collapsed .submenu-indicator {
@@ -1086,7 +1086,7 @@
                 <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="groupAdministration">
                     <i class="fas fa-shield-alt"></i>
                     <span>Administration</span>
-                    <i class="fas fa-chevron-down submenu-indicator"></i>
+                    <i class="fas fa-chevron-right submenu-indicator"></i>
                 </a>
                 <div class="sidebar-submenu {{ $adminGroupActive ? 'show' : '' }}" id="groupAdministration">
 
@@ -1120,84 +1120,155 @@
                             <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
                         </a>
                         <div class="sidebar-nested-submenu {{ request()->is('master/*') || request()->routeIs('company-profile.*') ? 'show' : '' }}" id="dataMaster">
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('customer'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('customer.*') ? 'active' : '' }}" href="{{ route('customer.index') }}"><i class="fas fa-user-circle"></i><span>Customer</span></a>
+
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('customer') || auth()->user()->hasAccessToMenu('contract'))
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmBusinessPartner">
+                                    <i class="fas fa-handshake"></i>
+                                    <span>Business Partner</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('customer.*') || request()->routeIs('contract.*') ? 'show' : '' }}" id="dmBusinessPartner">
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('customer'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('customer.*') ? 'active' : '' }}" href="{{ route('customer.index') }}"><i class="fas fa-user-circle"></i><span>Customer</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('contract'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('contract.*') ? 'active' : '' }}" href="{{ route('contract.index') }}"><i class="fas fa-building"></i><span>Contract</span></a>
+                                    </div>
+                                    @endif
+                                </div>
                             </div>
                             @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('contract'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('contract.*') ? 'active' : '' }}" href="{{ route('contract.index') }}"><i class="fas fa-building"></i><span>Contract</span></a>
+
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('branch') || auth()->user()->hasAccessToMenu('departemen') || auth()->user()->hasAccessToMenu('area') || auth()->user()->hasAccessToMenu('release_to'))
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmOrganization">
+                                    <i class="fas fa-sitemap"></i>
+                                    <span>Organization</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('branch.*') || request()->routeIs('departemen.*') || request()->routeIs('area.*') || request()->routeIs('release_to.*') ? 'show' : '' }}" id="dmOrganization">
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('branch'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('branch.*') ? 'active' : '' }}" href="{{ route('branch.index') }}"><i class="fas fa-code-branch"></i><span>Branch</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('departemen'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('departemen.*') ? 'active' : '' }}" href="{{ route('departemen.index') }}"><i class="fas fa-users-cog"></i><span>Departemen</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('area'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('area.*') ? 'active' : '' }}" href="{{ route('area.index') }}"><i class="fas fa-globe"></i><span>Area</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('release_to'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('release_to.*') ? 'active' : '' }}" href="{{ route('release_to.index') }}"><i class="fas fa-paper-plane"></i><span>Release To</span></a>
+                                    </div>
+                                    @endif
+                                </div>
                             </div>
                             @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('area'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('area.*') ? 'active' : '' }}" href="{{ route('area.index') }}"><i class="fas fa-globe"></i><span>Area</span></a>
+
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('vessel') || auth()->user()->hasAccessToMenu('port'))
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmFleetPort">
+                                    <i class="fas fa-ship"></i>
+                                    <span>Fleet & Port</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('vessel.*') || request()->routeIs('port.*') ? 'show' : '' }}" id="dmFleetPort">
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('vessel'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('vessel.*') ? 'active' : '' }}" href="{{ route('vessel.index') }}"><i class="fas fa-ship"></i><span>Vessel</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('port'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('port.*') ? 'active' : '' }}" href="{{ route('port.index') }}"><i class="fas fa-anchor"></i><span>Port</span></a>
+                                    </div>
+                                    @endif
+                                </div>
                             </div>
                             @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('item'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('invoice.*') ? 'active' : '' }}" href="{{ route('invoice.index') }}"><i class="fas fa-project-diagram"></i><span>Item List</span></a>
+
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('item') || auth()->user()->hasAccessToMenu('cost_type') || auth()->user()->hasAccessToMenu('other'))
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmItemTariff">
+                                    <i class="fas fa-tags"></i>
+                                    <span>Item & Tariff</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('invoice.*') || request()->routeIs('cost-type.*') || request()->routeIs('other.*') ? 'show' : '' }}" id="dmItemTariff">
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('item'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('invoice.*') ? 'active' : '' }}" href="{{ route('invoice.index') }}"><i class="fas fa-project-diagram"></i><span>Item List</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('cost_type'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('cost-type.*') ? 'active' : '' }}" href="{{ route('cost-type.index') }}"><i class="fas fa-tags"></i><span>Cost Type</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('other'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('other.*') ? 'active' : '' }}" href="{{ route('other.index') }}"><i class="fas fa-ellipsis-h"></i><span>Other</span></a>
+                                    </div>
+                                    @endif
+                                </div>
                             </div>
                             @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('vessel'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('vessel.*') ? 'active' : '' }}" href="{{ route('vessel.index') }}"><i class="fas fa-ship"></i><span>Vessel</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('port'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('port.*') ? 'active' : '' }}" href="{{ route('port.index') }}"><i class="fas fa-anchor"></i><span>Port</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('other'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('other.*') ? 'active' : '' }}" href="{{ route('other.index') }}"><i class="fas fa-ellipsis-h"></i><span>Other</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('departemen'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('departemen.*') ? 'active' : '' }}" href="{{ route('departemen.index') }}"><i class="fas fa-sitemap"></i><span>Departemen</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('branch'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('branch.*') ? 'active' : '' }}" href="{{ route('branch.index') }}"><i class="fas fa-code-branch"></i><span>Branch</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('release_to'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('release_to.*') ? 'active' : '' }}" href="{{ route('release_to.index') }}"><i class="fas fa-paper-plane"></i><span>Release To</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('cost_type'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('cost-type.*') ? 'active' : '' }}" href="{{ route('cost-type.index') }}"><i class="fas fa-tags"></i><span>Cost Type</span></a>
-                            </div>
-                            @endif
+
                             @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('epda'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('port-epda.*') ? 'active' : '' }}" href="{{ route('port-epda.index') }}"><i class="fas fa-file-invoice-dollar"></i><span>Port & Tarif EPDA</span></a>
-                            </div>
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('epda-formula.*') ? 'active' : '' }}" href="{{ route('epda-formula.index') }}"><i class="fas fa-calculator"></i><span>Formula Template EPDA</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('pajak'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('pajak.*') ? 'active' : '' }}" href="{{ route('pajak.index') }}"><i class="fas fa-percent"></i><span>Tax</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('parent_coa'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('parent-coa.*') ? 'active' : '' }}" href="{{ route('parent-coa.index') }}"><i class="fas fa-folder-open"></i><span>Parent COA</span></a>
-                            </div>
-                            @endif
-                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('chart_of_account'))
-                            <div class="nested-submenu-item">
-                                <a class="nav-link {{ request()->routeIs('chart-of-account.*') ? 'active' : '' }}" href="{{ route('chart-of-account.index') }}"><i class="fas fa-chart-bar"></i><span>Chart of Account</span></a>
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmEpda">
+                                    <i class="fas fa-file-invoice-dollar"></i>
+                                    <span>EPDA</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('port-epda.*') || request()->routeIs('epda-formula.*') ? 'show' : '' }}" id="dmEpda">
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('port-epda.*') ? 'active' : '' }}" href="{{ route('port-epda.index') }}"><i class="fas fa-file-invoice-dollar"></i><span>Port & Tarif EPDA</span></a>
+                                    </div>
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('epda-formula.*') ? 'active' : '' }}" href="{{ route('epda-formula.index') }}"><i class="fas fa-calculator"></i><span>Formula Template EPDA</span></a>
+                                    </div>
+                                </div>
                             </div>
                             @endif
+
+                            @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('pajak') || auth()->user()->hasAccessToMenu('parent_coa') || auth()->user()->hasAccessToMenu('chart_of_account'))
+                            <div class="submenu-item has-nested-submenu">
+                                <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="dmAccounting">
+                                    <i class="fas fa-chart-bar"></i>
+                                    <span>Accounting</span>
+                                    <i class="fas fa-chevron-right submenu-indicator ms-auto"></i>
+                                </a>
+                                <div class="sidebar-nested-submenu {{ request()->routeIs('pajak.*') || request()->routeIs('parent-coa.*') || request()->routeIs('chart-of-account.*') ? 'show' : '' }}" id="dmAccounting">
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('pajak'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('pajak.*') ? 'active' : '' }}" href="{{ route('pajak.index') }}"><i class="fas fa-percent"></i><span>Tax</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('parent_coa'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('parent-coa.*') ? 'active' : '' }}" href="{{ route('parent-coa.index') }}"><i class="fas fa-folder-open"></i><span>Parent COA</span></a>
+                                    </div>
+                                    @endif
+                                    @if (auth()->user()->is_admin || auth()->user()->hasAccessToMenu('chart_of_account'))
+                                    <div class="nested-submenu-item">
+                                        <a class="nav-link {{ request()->routeIs('chart-of-account.*') ? 'active' : '' }}" href="{{ route('chart-of-account.index') }}"><i class="fas fa-chart-bar"></i><span>Chart of Account</span></a>
+                                    </div>
+                                    @endif
+                                </div>
+                            </div>
+                            @endif
+
                             @if (auth()->user()->is_admin)
                             <div class="nested-submenu-item">
                                 <a class="nav-link {{ request()->routeIs('company-profile.*') ? 'active' : '' }}" href="{{ route('company-profile.edit') }}"><i class="fas fa-building"></i><span>Company Profile</span></a>
@@ -1222,7 +1293,7 @@
                 <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="groupOperations">
                     <i class="fas fa-industry"></i>
                     <span>Operations</span>
-                    <i class="fas fa-chevron-down submenu-indicator"></i>
+                    <i class="fas fa-chevron-right submenu-indicator"></i>
                 </a>
                 <div class="sidebar-submenu {{ $opsGroupActive ? 'show' : '' }}" id="groupOperations">
 
@@ -1356,7 +1427,7 @@
                 <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="groupFinance">
                     <i class="fas fa-coins"></i>
                     <span>Finance</span>
-                    <i class="fas fa-chevron-down submenu-indicator"></i>
+                    <i class="fas fa-chevron-right submenu-indicator"></i>
                 </a>
                 <div class="sidebar-submenu {{ $finGroupActive ? 'show' : '' }}" id="groupFinance">
 
@@ -1458,7 +1529,7 @@
                 <a class="nav-link menu-dropdown" href="javascript:void(0)" data-menu="groupSettings">
                     <i class="fas fa-cog"></i>
                     <span>Settings</span>
-                    <i class="fas fa-chevron-down submenu-indicator"></i>
+                    <i class="fas fa-chevron-right submenu-indicator"></i>
                 </a>
                 <div class="sidebar-submenu {{ $settingsGroupActive ? 'show' : '' }}" id="groupSettings">
 
@@ -1640,7 +1711,9 @@
                             const isOpen = submenu.classList.contains('show');
 
                             if (submenu.classList.contains('sidebar-nested-submenu')) {
-                                const parent = submenu.closest('.sidebar-submenu');
+                                const parent = submenu.parentElement
+                                    ? submenu.parentElement.closest('.sidebar-submenu, .sidebar-nested-submenu')
+                                    : null;
                                 if (parent) {
                                     parent.querySelectorAll('.sidebar-nested-submenu.show').forEach(
                                         menu => {

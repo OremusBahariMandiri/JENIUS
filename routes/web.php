@@ -167,8 +167,10 @@ Route::middleware(['auth'])->group(function () {
     // ── Master Formula Template EPDA ───────────────────────────────
     Route::prefix('master/epda-formula')->name('epda-formula.')->group(function () {
         Route::get('/',           [EpdaFormulaTemplateController::class, 'index'])->name('index');
+        Route::get('/create',     [EpdaFormulaTemplateController::class, 'create'])->name('create');
         Route::get('/options',    [EpdaFormulaTemplateController::class, 'options'])->name('options');
         Route::post('/',          [EpdaFormulaTemplateController::class, 'store'])->name('store');
+        Route::get('/{id}/edit',  [EpdaFormulaTemplateController::class, 'edit'])->name('edit');
         Route::get('/{id}',       [EpdaFormulaTemplateController::class, 'show'])->name('show');
         Route::put('/{id}',       [EpdaFormulaTemplateController::class, 'update'])->name('update');
         Route::delete('/{id}',    [EpdaFormulaTemplateController::class, 'destroy'])->name('destroy');
