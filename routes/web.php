@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\UserAccessController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\SsoCallbackController;
 use App\Http\Controllers\Data\JoContractController;
 use App\Http\Controllers\Data\JoContractItemController;
 use App\Http\Controllers\Data\LpjContractController;
@@ -48,7 +50,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn() => redirect()->route('login'));
 
-Auth::routes();
+// Login lokal, registrasi, dan reset password dinonaktifkan: aplikasi ini full SSO
+Route::get('login', [LoginController::class, 'redirectToPortal'])->name('login');
+Route::post('login', [LoginController::class, 'redirectToPortal']);
+Route::post('logout', [LoginController::class, 'logout'])->name('logout');
+
+// Callback dari Portal SSO (Oremus SSO) — publik, tanpa middleware guest/auth,
+// karena user belum tentu dalam kondisi login saat tiba di sini.
+Route::get('sso/callback', [SsoCallbackController::class, 'callback'])->name('sso.callback');
 
 Route::middleware('auth')->patch('/user/theme', [ThemeController::class, 'update'])
     ->name('user.theme.update');
